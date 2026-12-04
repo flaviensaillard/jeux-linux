@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Award, CheckCircle2, Flame, GraduationCap, Heart, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Award, CheckCircle2, Flame, GraduationCap, Heart, Sparkles, Video } from 'lucide-react';
 import { EXAM_ACTIONS } from '../../data/academyCatalog';
+import { fetchGirlLocalVideos, type LocalVideoItem } from '../../engine/gameStore';
 import {
   computeClubStatsFromAcademy,
   getPortraitForOpenness,
@@ -31,6 +32,26 @@ export const ExamRoomView: React.FC<Props> = ({
   const [feedback, setFeedback] = useState<string>(
     "Sélectionne une action pédagogique ou pratique pour faire progresser l'élève.",
   );
+  const [localVideos, setLocalVideos] = useState<LocalVideoItem[]>([]);
+  const [showVideo, setShowVideo] = useState<boolean>(false);
+  const [videoIdx, setVideoIdx] = useState<number>(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!activeGirl || !state.localPaths.enableLocalVideos) {
+      setLocalVideos([]);
+      setShowVideo(false);
+      return;
+    }
+    fetchGirlLocalVideos(state, activeGirl, 'academy').then((list) => {
+      if (!active) return;
+      setLocalVideos(list);
+      setVideoIdx(0);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeGirl?.id, state.localPaths.enableLocalVideos]);
 
   if (!activeGirl) {
     return (
@@ -174,12 +195,41 @@ export const ExamRoomView: React.FC<Props> = ({
               alt="Salle de classe"
               className="absolute inset-0 h-full w-full object-cover opacity-35"
             />
-            <div className="relative flex justify-center pt-4">
-              <img
-                src={getPortraitForOpenness(activeGirl, 'academy')}
-                alt={activeGirl.fullName}
-                className="h-80 object-contain drop-shadow-[0_8px_25px_rgba(0,0,0,0.85)]"
-              />
+            <div className="relative flex flex-col items-center pt-4 pb-2">
+              {showVideo && localVideos[videoIdx] ? (
+                <video
+                  src={localVideos[videoIdx].url}
+                  autoPlay
+                  loop
+                  controls
+                  className="h-80 w-full rounded-lg bg-black object-contain"
+                />
+              ) : (
+                <img
+                  src={getPortraitForOpenness(activeGirl, 'academy')}
+                  alt={activeGirl.fullName}
+                  className="h-80 object-contain drop-shadow-[0_8px_25px_rgba(0,0,0,0.85)]"
+                />
+              )}
+              {localVideos.length > 0 && (
+                <div className="mt-2 flex items-center gap-2 text-[11px]">
+                  <button
+                    onClick={() => setShowVideo((v) => !v)}
+                    className="flex items-center gap-1 rounded-lg bg-rose-500/85 px-2.5 py-1 font-bold text-white hover:bg-rose-500"
+                  >
+                    <Video className="h-3.5 w-3.5" />
+                    {showVideo ? 'Voir portrait' : `Clip vidéo (${localVideos.length})`}
+                  </button>
+                  {showVideo && localVideos.length > 1 && (
+                    <button
+                      onClick={() => setVideoIdx((i) => (i + 1) % localVideos.length)}
+                      className="rounded-lg bg-white/15 px-2.5 py-1 font-bold text-white hover:bg-white/25"
+                    >
+                      Suivant ({videoIdx + 1}/{localVideos.length})
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

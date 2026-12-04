@@ -12,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CLUB_COSTUMES, CLUB_POLICIES } from '../../data/clubCatalog';
-import { resolveLocalVideoUrl, updateMissions } from '../../engine/gameStore';
+import { fetchGirlLocalVideos, updateMissions, type LocalVideoItem } from '../../engine/gameStore';
 import { PREGNANCY_DURATION_DAYS, resolveBoothMedicalOutcome } from '../../engine/healthSystem';
 import { getPresetMultipliers } from '../../engine/narrativeEventsEngine';
 import { createComplaint, getActiveConflictsForGirl } from '../../engine/socialLegalSystem';
@@ -126,6 +126,8 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
   const [sessionEarned, setSessionEarned] = useState(0);
   const [sessionClients, setSessionClients] = useState(0);
   const [zoomBooth, setZoomBooth] = useState<number | null>(null);
+  const [zoomVideos, setZoomVideos] = useState<LocalVideoItem[]>([]);
+  const [zoomVideoIdx, setZoomVideoIdx] = useState<number>(0);
   const [shiftLog, setShiftLog] = useState<string>(
     'Glisse une fille (ou sélectionne-la puis clique sur une cabine avec un client) pour démarrer la prestation !',
   );
@@ -456,10 +458,29 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
   const zoomedGirl = zoomedBoothObj?.girlId
     ? state.girls.find((g) => g.id === zoomedBoothObj.girlId) ?? null
     : null;
-  const zoomedVideoUrl =
-    zoomedGirl && zoomedGirl.videoFolderClub
-      ? resolveLocalVideoUrl(state, 'club', `${zoomedGirl.videoFolderClub}/sample.webm`)
-      : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!zoomedGirl || !state.localPaths.enableLocalVideos) {
+      setZoomVideos([]);
+      setZoomVideoIdx(0);
+      return;
+    }
+    const hint = zoomedBoothObj?.client?.desiredAct
+      ? String(zoomedBoothObj.client.desiredAct).replace(/^do/, '').toLowerCase()
+      : '';
+    fetchGirlLocalVideos(state, zoomedGirl, 'club', hint).then((list) => {
+      if (!active) return;
+      setZoomVideos(list);
+      setZoomVideoIdx(0);
+    });
+    return () => {
+      active = false;
+    };
+  }, [zoomedGirl?.id, zoomedBoothObj?.client?.desiredAct, state.localPaths.enableLocalVideos]);
+
+  const zoomedVideoItem = zoomVideos[zoomVideoIdx] ?? null;
+  const zoomedVideoUrl = zoomedVideoItem?.url ?? null;
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-4 p-4">
@@ -829,12 +850,24 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
 
             <div className="flex items-center justify-between text-xs text-slate-300">
               <span>Prestation : {zoomedBoothObj.client?.desiredActLabel}</span>
-              <span className="flex items-center gap-1 text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
-                {state.localPaths.enableLocalVideos
-                  ? 'Mode vidéos locales actif'
-                  : 'Mode aperçu portrait (activez les vidéos locales dans Galerie/Saves sur Linux Mint)'}
-              </span>
+              <div className="flex items-center gap-2">
+                {zoomVideos.length > 1 && (
+                  <button
+                    onClick={() => setZoomVideoIdx((i) => (i + 1) % zoomVideos.length)}
+                    className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 font-bold text-white hover:bg-white/20"
+                  >
+                    Clip suivant ({zoomVideoIdx + 1}/{zoomVideos.length})
+                  </button>
+                )}
+                <span className="flex items-center gap-1 text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {zoomedVideoItem
+                    ? `${zoomedVideoItem.name} (${zoomedVideoItem.side})`
+                    : state.localPaths.enableLocalVideos
+                      ? 'Aucune vidéo locale trouvée pour cette fille'
+                      : 'Mode portrait (activez les vidéos locales dans Galerie/Saves)'}
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -404,6 +404,39 @@ export function resolveLocalVideoUrl(
   return `/api/local-video?${params.toString()}`;
 }
 
+export interface LocalVideoItem {
+  url: string;
+  name: string;
+  side: string;
+}
+
+export async function fetchGirlLocalVideos(
+  state: UnifiedGameState,
+  girl: UnifiedGirl,
+  context: 'academy' | 'club',
+  hint = '',
+): Promise<LocalVideoItem[]> {
+  if (!state.localPaths.enableLocalVideos) return [];
+  try {
+    const params = new URLSearchParams({
+      girlId: girl.id,
+      diskFolder: girl.diskFolder || girl.id,
+      fullName: girl.fullName,
+      context,
+      girlpacksDir: state.localPaths.girlpacksDir || './girlpacks',
+      academyDir: state.localPaths.corruptedSchoolDir || '',
+      clubDir: state.localPaths.clubLiberteDir || '',
+      hint,
+    });
+    const res = await fetch(`/api/girl-videos?${params.toString()}`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { videos?: LocalVideoItem[] };
+    return Array.isArray(data.videos) ? data.videos : [];
+  } catch {
+    return [];
+  }
+}
+
 export interface SaveSlot {
   slot: number;
   savedAt: string;

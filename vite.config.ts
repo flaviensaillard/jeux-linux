@@ -47,7 +47,10 @@ function localGameBridgePlugin(): Plugin {
               : source === 'club'
                 ? process.env.CLUB_LIBERTE_DIR
                 : '';
-          const baseDir = customBase || envBase;
+          const baseDir =
+            source === 'girlpacks'
+              ? resolveGirlpacksDir(customBase)
+              : customBase || envBase;
           if (!baseDir) {
             res.statusCode = 404;
             res.end(JSON.stringify({ error: 'Local folder not configured' }));
@@ -92,6 +95,117 @@ function localGameBridgePlugin(): Plugin {
         } catch {
           res.statusCode = 500;
           res.end('Stream error');
+        }
+      });
+
+      // 1b. Liste intelligente et bidirectionnelle des vidéos locales d'une fille
+      server.middlewares.use('/api/girl-videos', (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        try {
+          const reqUrl = new URL(req.url || '', 'http://localhost');
+          const girlId = reqUrl.searchParams.get('girlId') || '';
+          const diskFolder = reqUrl.searchParams.get('diskFolder') || girlId;
+          const fullName = reqUrl.searchParams.get('fullName') || '';
+          const context = reqUrl.searchParams.get('context') === 'academy' ? 'academy' : 'club';
+          const otherContext = context === 'academy' ? 'club' : 'academy';
+          const hint = (reqUrl.searchParams.get('hint') || '').toLowerCase();
+
+          const gpDir = resolveGirlpacksDir(reqUrl.searchParams.get('girlpacksDir'));
+          const acadBase = reqUrl.searchParams.get('academyDir') || process.env.CORRUPTED_SCHOOL_DIR || '';
+          const clubBase = reqUrl.searchParams.get('clubDir') || process.env.CLUB_LIBERTE_DIR || '';
+
+          const videoExts = new Set(['.mp4', '.webm', '.ogv', '.mov', '.m4v']);
+          const collectVideos = (rootDir: string, scanDir: string, source: string, baseParam: string, side: string) => {
+            const out: Array<{ url: string; name: string; side: string; score: number }> = [];
+            if (!scanDir || !fs.existsSync(scanDir)) return out;
+            const walk = (cur: string) => {
+              for (const entry of fs.readdirSync(cur, { withFileTypes: true })) {
+                const full = path.join(cur, entry.name);
+                // Support symlinks vers vidéos ou dossiers
+                let isDir = entry.isDirectory();
+                let isFile = entry.isFile();
+                if (entry.isSymbolicLink()) {
+                  try {
+                    const st = fs.statSync(full);
+                    isDir = st.isDirectory();
+                    isFile = st.isFile();
+                  } catch {
+                    continue;
+                  }
+                }
+                if (isDir) {
+                  walk(full);
+                } else if (isFile && videoExts.has(path.extname(entry.name).toLowerCase())) {
+                  const rel = path.relative(path.resolve(rootDir), full);
+                  const lower = rel.toLowerCase();
+                  const score = hint && lower.includes(hint) ? 2 : side === context ? 1 : 0;
+                  const params = new URLSearchParams({ source, rel, base: baseParam });
+                  out.push({
+                    url: `/api/local-video?${params.toString()}`,
+                    name: entry.name,
+                    side,
+                    score,
+                  });
+                }
+              }
+            };
+            walk(scanDir);
+            return out;
+          };
+
+          const all: Array<{ url: string; name: string; side: string; score: number }> = [];
+          const safeFolder = diskFolder.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+          // 1. Dossier fusionné girlpacks/<id>/videos/<context> puis <otherContext>
+          all.push(
+            ...collectVideos(gpDir, path.join(gpDir, safeFolder, 'videos', context), 'girlpacks', gpDir, context),
+            ...collectVideos(gpDir, path.join(gpDir, safeFolder, 'videos', otherContext), 'girlpacks', gpDir, otherContext),
+          );
+
+          // 2. Repli direct vers les dossiers d'origine CorruptedSchool & Club-liberté
+          if (acadBase && fs.existsSync(acadBase)) {
+            const normId = girlId.replace(/^(street|custom)_/, '');
+            for (const sub of ['girls', 'mothers']) {
+              const cand = path.join(acadBase, sub, normId, 'vids');
+              all.push(...collectVideos(acadBase, cand, 'academy', acadBase, 'academy'));
+            }
+          }
+          if (clubBase && fs.existsSync(clubBase)) {
+            const gpRoots = [path.join(clubBase, 'Girlpacks')];
+            for (const entry of fs.readdirSync(clubBase, { withFileTypes: true })) {
+              if (entry.isDirectory() && entry.name.endsWith('_Data')) {
+                gpRoots.push(path.join(clubBase, entry.name, 'Girlpacks'));
+              }
+            }
+            const normTarget = fullName.toLowerCase().replace(/[^a-z0-9]/g, '');
+            for (const gpRoot of gpRoots) {
+              if (!fs.existsSync(gpRoot)) continue;
+              for (const gEntry of fs.readdirSync(gpRoot, { withFileTypes: true })) {
+                if (!gEntry.isDirectory()) continue;
+                const normDir = gEntry.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                if (normDir === normTarget || (normTarget && normDir.includes(normTarget))) {
+                  all.push(
+                    ...collectVideos(clubBase, path.join(gpRoot, gEntry.name, 'videos'), 'club', clubBase, 'club'),
+                  );
+                }
+              }
+            }
+          }
+
+          // Dédupliquer et trier par pertinence (hint puis côté principal puis repli)
+          const seen = new Set<string>();
+          const unique = all
+            .sort((a, b) => b.score - a.score)
+            .filter((item) => {
+              if (seen.has(item.url)) return false;
+              seen.add(item.url);
+              return true;
+            });
+
+          res.end(JSON.stringify({ videos: unique }));
+        } catch (err) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ videos: [], error: err instanceof Error ? err.message : 'Scan error' }));
         }
       });
 
