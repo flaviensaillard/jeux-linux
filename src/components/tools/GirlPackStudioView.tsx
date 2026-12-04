@@ -737,6 +737,26 @@ export const GirlPackStudioView: React.FC<Props> = ({ state, onUpdateState }) =>
               Ajouter au jeu
             </button>
           </div>
+
+          <div className="rounded-2xl border border-purple-500/30 bg-slate-900/90 p-4 space-y-2 text-xs">
+            <h3 className="text-sm font-bold text-purple-200 flex items-center gap-2">
+              <FolderOpen className="h-4 w-4 text-purple-400" />
+              Outil externe de fusion (Corrupted Academy + Venus’s Club)
+            </h3>
+            <p className="text-slate-300">
+              Pour fusionner en local des dossiers téléchargés des deux jeux (actrices communes,
+              portraits, vidéos liées sans duplication), lance sur ton terminal Linux Mint :
+            </p>
+            <pre className="overflow-x-auto rounded-lg bg-slate-950 p-2.5 text-[11px] text-emerald-300 font-mono">
+{`node tools/merge-girlpacks.mjs \\
+  --academy "${state.localPaths.corruptedSchoolDir}" \\
+  --club "${state.localPaths.clubLiberteDir}/Girlpacks" \\
+  --out "${state.localPaths.girlpacksDir}" --videos=symlink`}
+            </pre>
+            <p className="text-[11px] text-slate-400">
+              Puis clique sur <strong>« Recharger les fiches depuis les dossiers »</strong> ci-dessus.
+            </p>
+          </div>
         </div>
       </div>
     </div>
