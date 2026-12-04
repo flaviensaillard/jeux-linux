@@ -2,16 +2,38 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { IncomingMessage } from 'node:http';
+
+function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve(text ? (JSON.parse(text) as Record<string, unknown>) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function resolveGirlpacksDir(customDir?: string | null): string {
+  const raw = customDir?.trim() || './girlpacks';
+  return path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(process.cwd(), raw);
+}
 
 /**
- * Middleware optionnel pour Linux Mint :
- * Si l'utilisateur lance le jeu en local avec CORRUPTED_SCHOOL_DIR et/ou CLUB_LIBERTE_DIR,
- * /api/local-video?source=academy|club&rel=... diffuse directement ses fichiers vidéo (.mp4/.webm)
- * sans jamais devoir les copier dans le dépôt Git.
+ * Middleware local pour Linux Mint & Développement :
+ * 1. /api/local-video : diffuse les vidéos locales (.mp4/.webm) sans jamais les copier dans Git
+ * 2. /api/girlpacks : lit, sauvegarde et exporte les fiches éditables `girlpacks/<id>/fiche.json`
+ * 3. /api/girlpack-asset : sert les portraits locaux placés dans `girlpacks/<id>/portraits/`
  */
-function localVideoPlugin(): Plugin {
+function localGameBridgePlugin(): Plugin {
   return {
-    name: 'local-video-streamer',
+    name: 'local-game-bridge',
     configureServer(server) {
       server.middlewares.use('/api/local-video', (req, res) => {
         try {
@@ -72,12 +94,153 @@ function localVideoPlugin(): Plugin {
           res.end('Stream error');
         }
       });
+
+      server.middlewares.use('/api/girlpack-asset', (req, res) => {
+        try {
+          const reqUrl = new URL(req.url || '', 'http://localhost');
+          const baseDir = resolveGirlpacksDir(reqUrl.searchParams.get('dir'));
+          const girlFolder = reqUrl.searchParams.get('girl') || '';
+          const relFile = reqUrl.searchParams.get('file') || '';
+          const girlBase = path.resolve(baseDir, girlFolder);
+          const target = path.resolve(girlBase, relFile);
+          if (!target.startsWith(girlBase) || !fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+            res.statusCode = 404;
+            res.end('Asset not found');
+            return;
+          }
+          const ext = path.extname(target).toLowerCase();
+          const mime =
+            ext === '.webp'
+              ? 'image/webp'
+              : ext === '.png'
+                ? 'image/png'
+                : ext === '.jpg' || ext === '.jpeg'
+                  ? 'image/jpeg'
+                  : 'application/octet-stream';
+          res.writeHead(200, { 'Content-Type': mime });
+          fs.createReadStream(target).pipe(res);
+        } catch {
+          res.statusCode = 500;
+          res.end('Asset error');
+        }
+      });
+
+      server.middlewares.use('/api/girlpacks', async (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        try {
+          const reqUrl = new URL(req.url || '', 'http://localhost');
+          const subPath = reqUrl.pathname;
+
+          if (req.method === 'GET' && (subPath === '/' || subPath === '')) {
+            const baseDir = resolveGirlpacksDir(reqUrl.searchParams.get('dir'));
+            if (!fs.existsSync(baseDir)) {
+              res.end(JSON.stringify({ dir: baseDir, exists: false, packs: [] }));
+              return;
+            }
+            const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+            const packs: Array<{ folder: string; raw: string; localPortraits: Record<string, string> }> = [];
+
+            for (const entry of entries) {
+              if (!entry.isDirectory()) continue;
+              const folderPath = path.join(baseDir, entry.name);
+              const fichePath = path.join(folderPath, 'fiche.json');
+              const fallbackConfig = path.join(folderPath, 'girl_config.json');
+              const fallbackDesc = path.join(folderPath, 'Description.json');
+              const targetFile = fs.existsSync(fichePath)
+                ? fichePath
+                : fs.existsSync(fallbackConfig)
+                  ? fallbackConfig
+                  : fs.existsSync(fallbackDesc)
+                    ? fallbackDesc
+                    : null;
+              if (!targetFile) continue;
+
+              const raw = fs.readFileSync(targetFile, 'utf8');
+              const localPortraits: Record<string, string> = {};
+              const portraitsDir = path.join(folderPath, 'portraits');
+              if (fs.existsSync(portraitsDir)) {
+                const walk = (cur: string, relPrefix: string) => {
+                  for (const item of fs.readdirSync(cur, { withFileTypes: true })) {
+                    if (item.isDirectory()) {
+                      walk(path.join(cur, item.name), `${relPrefix}${item.name}/`);
+                    } else if (/\.(webp|png|jpe?g)$/i.test(item.name)) {
+                      const key = item.name.replace(/\.(webp|png|jpe?g)$/i, '').toLowerCase();
+                      const url = `/api/girlpack-asset?dir=${encodeURIComponent(baseDir)}&girl=${encodeURIComponent(entry.name)}&file=${encodeURIComponent(`portraits/${relPrefix}${item.name}`)}`;
+                      localPortraits[key] = url;
+                    }
+                  }
+                };
+                walk(portraitsDir, '');
+              }
+
+              packs.push({ folder: entry.name, raw, localPortraits });
+            }
+
+            res.end(JSON.stringify({ dir: baseDir, exists: true, packs }));
+            return;
+          }
+
+          if (req.method === 'POST' && subPath === '/save') {
+            const body = await readJsonBody(req);
+            const baseDir = resolveGirlpacksDir(typeof body.dir === 'string' ? body.dir : undefined);
+            const girl = body.girl as Record<string, unknown> | undefined;
+            if (!girl || typeof girl.id !== 'string') {
+              res.statusCode = 400;
+              res.end(JSON.stringify({ error: 'Objet girl invalide' }));
+              return;
+            }
+            const safeFolder = String(girl.diskFolder || girl.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+            const targetDir = path.join(baseDir, safeFolder);
+            fs.mkdirSync(path.join(targetDir, 'portraits'), { recursive: true });
+            const payload = {
+              format: 'corrupted-club-unified-v2',
+              updatedAt: new Date().toISOString(),
+              note: 'Modifiez librement age, height (cm), eyeColor, hairColor, bustType, bodyType, skinComplexion, traits, bio, etc. puis cliquez sur Recharger depuis le disque dans le jeu.',
+              girl: { ...girl, diskFolder: safeFolder },
+            };
+            const fichePath = path.join(targetDir, 'fiche.json');
+            fs.writeFileSync(fichePath, JSON.stringify(payload, null, 2), 'utf8');
+            res.end(JSON.stringify({ ok: true, path: fichePath, folder: safeFolder }));
+            return;
+          }
+
+          if (req.method === 'POST' && subPath === '/export-all') {
+            const body = await readJsonBody(req);
+            const baseDir = resolveGirlpacksDir(typeof body.dir === 'string' ? body.dir : undefined);
+            const girls = Array.isArray(body.girls) ? (body.girls as Array<Record<string, unknown>>) : [];
+            fs.mkdirSync(baseDir, { recursive: true });
+            let count = 0;
+            for (const g of girls) {
+              if (!g || typeof g.id !== 'string') continue;
+              const safeFolder = String(g.diskFolder || g.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+              const targetDir = path.join(baseDir, safeFolder);
+              fs.mkdirSync(path.join(targetDir, 'portraits'), { recursive: true });
+              const payload = {
+                format: 'corrupted-club-unified-v2',
+                updatedAt: new Date().toISOString(),
+                note: 'Modifiez librement age, height (cm), eyeColor, hairColor, bustType, bodyType, skinComplexion, traits, bio, etc. puis cliquez sur Recharger depuis le disque dans le jeu.',
+                girl: { ...g, diskFolder: safeFolder },
+              };
+              fs.writeFileSync(path.join(targetDir, 'fiche.json'), JSON.stringify(payload, null, 2), 'utf8');
+              count++;
+            }
+            res.end(JSON.stringify({ ok: true, dir: baseDir, count }));
+            return;
+          }
+
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'Unknown girlpacks endpoint' }));
+        } catch (err) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Server error' }));
+        }
+      });
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), localVideoPlugin()],
+  plugins: [react(), localGameBridgePlugin()],
   server: {
     host: '0.0.0.0',
     port: 5173,

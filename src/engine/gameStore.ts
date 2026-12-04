@@ -1,14 +1,14 @@
 import { INITIAL_MISSIONS, INVESTMENTS } from '../data/clubCatalog';
 import { ACADEMY_RULES, ACADEMY_SPONSORS } from '../data/academyCatalog';
 import { createInitialGirls } from '../data/girlsDatabase';
-import { computeClubStatsFromAcademy } from './statBridge';
+import { computeClubStatsFromAcademy, ensureGirlDefaults } from './statBridge';
 import type { DayPhase, GameNotification, UnifiedGameState, UnifiedGirl } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'corrupted_club_unified_saves_v1';
 
 export function createInitialGameState(): UnifiedGameState {
   return {
-    version: '1.0.0',
+    version: '1.1.0',
     academyName: 'Corrupted Academy',
     clubName: "Venus's Club Happy Hour",
     day: 1,
@@ -16,6 +16,7 @@ export function createInitialGameState(): UnifiedGameState {
     money: 2800,
     academyPrestige: 20,
     ptaSuspicion: 8,
+    legalRisk: 0,
     reputation: 12,
     influence: 5,
     connection: 3,
@@ -43,9 +44,21 @@ export function createInitialGameState(): UnifiedGameState {
     personalImprovementLevels: {},
     activeInvestmentIds: [],
     missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+    conflicts: [],
+    complaints: [],
+    lawsuits: [],
+    cheatsEnabled: true,
+    alpaca: {
+      enabled: false,
+      baseUrl: 'http://127.0.0.1:11434',
+      model: 'llama3.1:8b',
+      temperature: 0.8,
+      fallbackOffline: true,
+    },
     localPaths: {
       corruptedSchoolDir: '/home/anonym/Téléchargements/CorruptedSchool/game',
       clubLiberteDir: '/home/anonym/Téléchargements/Club-liberté',
+      girlpacksDir: './girlpacks',
       enableLocalVideos: false,
     },
     notifications: [
@@ -66,6 +79,23 @@ export function createInitialGameState(): UnifiedGameState {
       bestMatch3Score: 0,
       bestDodgingScore: 0,
     },
+  };
+}
+
+export function migrateGameState(raw: Partial<UnifiedGameState>): UnifiedGameState {
+  const base = createInitialGameState();
+  return {
+    ...base,
+    ...raw,
+    version: '1.1.0',
+    legalRisk: raw.legalRisk ?? 0,
+    conflicts: Array.isArray(raw.conflicts) ? raw.conflicts : [],
+    complaints: Array.isArray(raw.complaints) ? raw.complaints : [],
+    lawsuits: Array.isArray(raw.lawsuits) ? raw.lawsuits : [],
+    cheatsEnabled: raw.cheatsEnabled ?? true,
+    alpaca: { ...base.alpaca, ...(raw.alpaca ?? {}) },
+    localPaths: { ...base.localPaths, ...(raw.localPaths ?? {}) },
+    girls: Array.isArray(raw.girls) ? raw.girls.map(ensureGirlDefaults) : base.girls,
   };
 }
 
@@ -305,7 +335,11 @@ export function listSaveSlots(): SaveSlot[] {
   try {
     const raw = localStorage.getItem(SAVE_STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as SaveSlot[];
+    const parsed = JSON.parse(raw) as SaveSlot[];
+    return parsed.map((slot) => ({
+      ...slot,
+      state: migrateGameState(slot.state),
+    }));
   } catch {
     return [];
   }

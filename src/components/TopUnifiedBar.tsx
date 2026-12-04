@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Sparkles,
   Users,
+  Wrench,
 } from 'lucide-react';
 import type { GameMode, UnifiedGameState } from '../types/game';
 
@@ -23,6 +24,7 @@ interface Props {
   onNavigate: (mode: GameMode) => void;
   onAdvancePhase: () => void;
   onQuickSave: () => void;
+  onOpenCheats: () => void;
 }
 
 const PHASE_META: Record<UnifiedGameState['phase'], { label: string; color: string; hint: string }> = {
@@ -38,6 +40,7 @@ export const TopUnifiedBar: React.FC<Props> = ({
   onNavigate,
   onAdvancePhase,
   onQuickSave,
+  onOpenCheats,
 }) => {
   const phase = PHASE_META[state.phase];
   const academyCount = state.girls.filter((g) => g.stage === 'academy').length;
@@ -220,6 +223,17 @@ export const TopUnifiedBar: React.FC<Props> = ({
           >
             Sauver
           </button>
+
+          {state.cheatsEnabled && (
+            <button
+              onClick={onOpenCheats}
+              title="Ouvrir la Console de Triche (Alt+T)"
+              className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Triche</span>
+            </button>
+          )}
         </div>
       </div>
 

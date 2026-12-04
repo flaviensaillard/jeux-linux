@@ -166,6 +166,19 @@ export const GallerySettingsView: React.FC<Props> = ({
                 className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white"
               />
             </label>
+            <label className="block text-slate-400">
+              Dossier des fiches GirlPacks éditables :
+              <input
+                value={state.localPaths.girlpacksDir}
+                onChange={(e) =>
+                  onUpdateState((prev) => ({
+                    ...prev,
+                    localPaths: { ...prev.localPaths, girlpacksDir: e.target.value },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+              />
+            </label>
             <label className="flex items-center gap-2 pt-1 font-semibold text-white">
               <input
                 type="checkbox"
@@ -179,7 +192,87 @@ export const GallerySettingsView: React.FC<Props> = ({
               />
               Activer la lecture des vidéos locales dans les Cabines & la Galerie
             </label>
+            <label className="flex items-center gap-2 pt-1 font-semibold text-amber-200">
+              <input
+                type="checkbox"
+                checked={state.cheatsEnabled}
+                onChange={(e) =>
+                  onUpdateState((prev) => ({
+                    ...prev,
+                    cheatsEnabled: e.target.checked,
+                  }))
+                }
+              />
+              Activer le panneau de Triche centralisé (barre supérieure + Alt+T)
+            </label>
           </div>
+        </div>
+      </div>
+
+      {/* Configuration Alpaca IA (Linux Mint) */}
+      <div className="rounded-2xl border border-purple-500/30 bg-slate-900/90 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-white">
+            IA Locale Alpaca / Ollama (Linux Mint — préparé pour la Phase 5)
+          </h2>
+          <label className="flex items-center gap-2 text-xs font-bold text-purple-200">
+            <input
+              type="checkbox"
+              checked={state.alpaca.enabled}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  alpaca: { ...prev.alpaca, enabled: e.target.checked },
+                }))
+              }
+            />
+            Activer la connexion Alpaca
+          </label>
+        </div>
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+          <label className="text-slate-400">
+            URL locale Ollama / Alpaca :
+            <input
+              value={state.alpaca.baseUrl}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  alpaca: { ...prev.alpaca, baseUrl: e.target.value },
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+            />
+          </label>
+          <label className="text-slate-400">
+            Modèle local (ex. llama3.1:8b, mistral) :
+            <input
+              value={state.alpaca.model}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  alpaca: { ...prev.alpaca, model: e.target.value },
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+            />
+          </label>
+          <label className="text-slate-400">
+            Température ({state.alpaca.temperature}) :
+            <input
+              type="range"
+              min={0.2}
+              max={1.2}
+              step={0.1}
+              value={state.alpaca.temperature}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  alpaca: { ...prev.alpaca, temperature: Number(e.target.value) },
+                }))
+              }
+              className="mt-2 w-full"
+            />
+          </label>
         </div>
       </div>
 

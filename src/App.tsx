@@ -13,12 +13,15 @@ import { MainMenu } from './components/MainMenu';
 import { TopUnifiedBar } from './components/TopUnifiedBar';
 import { GallerySettingsView } from './components/tools/GallerySettingsView';
 import { GirlPackStudioView } from './components/tools/GirlPackStudioView';
+import { CheatConsoleModal } from './components/tools/CheatConsoleModal';
 import {
   advancePhaseOrDay,
   createInitialGameState,
   listSaveSlots,
+  migrateGameState,
   saveToSlot,
 } from './engine/gameStore';
+import { syncGirlPacksFromDisk } from './engine/girlpackSync';
 import type { GameMode, UnifiedGameState } from './types/game';
 
 const AUTOSAVE_KEY = 'corrupted_club_unified_autosave_v1';
@@ -28,10 +31,10 @@ function loadInitialState(): UnifiedGameState {
     const raw = localStorage.getItem(AUTOSAVE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as UnifiedGameState;
-      if (parsed && Array.isArray(parsed.girls) && parsed.day) return parsed;
+      if (parsed && Array.isArray(parsed.girls) && parsed.day) return migrateGameState(parsed);
     }
     const slots = listSaveSlots();
-    if (slots.length > 0) return slots[0].state;
+    if (slots.length > 0) return migrateGameState(slots[0].state);
   } catch {
     // ignore corrupted cache
   }
@@ -42,7 +45,39 @@ export function App() {
   const [state, setState] = useState<UnifiedGameState>(loadInitialState);
   const [mode, setMode] = useState<GameMode>('menu');
   const [selectedExamGirlId, setSelectedExamGirlId] = useState<string | null>(null);
+  const [cheatOpen, setCheatOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Synchronisation automatique au démarrage si des fiches existent dans girlpacks/
+  useEffect(() => {
+    let active = true;
+    syncGirlPacksFromDisk(state, { overwriteStats: false })
+      .then((res) => {
+        if (!active || res.loadedCount === 0) return;
+        setState((prev) => ({
+          ...prev,
+          girls: res.nextState.girls,
+        }));
+      })
+      .catch(() => {
+        // Silencieux si pas de serveur local ou dossier absent
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Raccourci Alt+T pour la Console de Triche
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && (e.key === 't' || e.key === 'T') && state.cheatsEnabled) {
+        e.preventDefault();
+        setCheatOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [state.cheatsEnabled]);
 
   useEffect(() => {
     try {
@@ -87,8 +122,16 @@ export function App() {
           onNavigate={setMode}
           onAdvancePhase={handleAdvancePhase}
           onQuickSave={handleQuickSave}
+          onOpenCheats={() => setCheatOpen(true)}
         />
       )}
+
+      <CheatConsoleModal
+        open={cheatOpen}
+        state={state}
+        onClose={() => setCheatOpen(false)}
+        onUpdateState={setState}
+      />
 
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-400/50 bg-slate-900/95 px-4 py-2.5 text-xs font-bold text-emerald-300 shadow-2xl">
@@ -199,7 +242,7 @@ export function App() {
           state={state}
           onUpdateState={setState}
           onLoadFullState={(loaded) => {
-            setState(loaded);
+            setState(migrateGameState(loaded));
             setMode('academy_map');
           }}
         />

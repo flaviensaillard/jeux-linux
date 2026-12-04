@@ -1,4 +1,10 @@
-import { computeAcademyStatsFromClub, computeClubStatsFromAcademy } from '../engine/statBridge';
+import {
+  computeAcademyStatsFromClub,
+  computeClubStatsFromAcademy,
+  createDefaultGirlHealth,
+  createDefaultGirlLeave,
+  createDefaultGirlMemory,
+} from '../engine/statBridge';
 import type { AcademyStats, PhysicalProfile, UnifiedGirl } from '../types/game';
 
 function makeAcademyGirl(
@@ -64,6 +70,10 @@ function makeAcademyGirl(
     alumniDiscountApplied: false,
     lessonsTakenToday: 0,
     videoFolderAcademy: `girls/${id}/vids`,
+    health: createDefaultGirlHealth(),
+    leave: createDefaultGirlLeave(),
+    relationships: {},
+    memory: createDefaultGirlMemory(`${firstName} ${lastName}`.trim(), bio),
   };
 }
 
@@ -168,6 +178,10 @@ function makeClubGirl(opts: {
     alumniDiscountApplied: false,
     lessonsTakenToday: 0,
     videoFolderClub: `Girlpacks/${opts.name}/videos`,
+    health: createDefaultGirlHealth(),
+    leave: createDefaultGirlLeave(),
+    relationships: {},
+    memory: createDefaultGirlMemory(opts.name, opts.bio),
   };
 }
 

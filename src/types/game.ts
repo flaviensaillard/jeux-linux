@@ -38,6 +38,129 @@ export type BackOfficeRole =
 
 export type ScheduleSlot = 'work' | 'rest' | 'train' | 'backoffice';
 
+// --- Santé, Contraception, Grossesse (10 jours), Lactation, MST & Congés ---
+export type ContraceptionMethod = 'none' | 'condoms' | 'pill' | 'implant';
+
+export type BabyCareOption = 'club_nursery' | 'academy_mothers' | 'vip_adoption';
+
+export interface BabyRecord {
+  id: string;
+  birthDay: number;
+  fatherLabel: string; // ex: 'Joueur', 'Client VIP', 'Inconnu'
+  careOption: BabyCareOption;
+  guardianName?: string; // ex: 'Cherie Deville' si confié aux mères
+  dailyCost: number;
+}
+
+export interface StiInfection {
+  id: string;
+  name: string;
+  severity: 'mild' | 'moderate' | 'serious';
+  contractedDay: number;
+  detected: boolean; // Révélée uniquement après test de dépistage ou apparition de symptômes
+  treatmentDaysLeft: number; // > 0 si sous traitement
+  treatmentCost: number;
+}
+
+export interface GirlHealthState {
+  contraception: ContraceptionMethod;
+  implantExpiryDay?: number;
+  // Grossesse (cycle de 10 jours)
+  isPregnant: boolean;
+  pregnancyDay: number; // 1 à 10
+  pregnancyConfirmed: boolean; // Confirmée via test ou visible à partir du jour 4
+  pregnancyFather?: string;
+  // Post-partum & Lactation
+  isLactating: boolean;
+  lactationDaysLeft: number;
+  childrenCount: number;
+  babies: BabyRecord[];
+  // MST & Dépistage
+  stis: StiInfection[];
+  lastScreeningDay?: number;
+}
+
+export type LeaveReason = 'rest' | 'maternity_recovery' | 'sti_quarantine' | 'disciplinary';
+
+export interface GirlLeaveState {
+  onLeave: boolean;
+  reason?: LeaveReason;
+  daysRemaining: number;
+  paid: boolean;
+  notes?: string;
+}
+
+// --- Conflits entre filles ---
+export interface GirlConflict {
+  id: string;
+  girlAId: string;
+  girlBId: string;
+  severity: number; // 1 à 100
+  reason: string;
+  createdDay: number;
+  resolved: boolean;
+}
+
+// --- Plaintes clients & Risques juridiques ---
+export interface ClientComplaint {
+  id: string;
+  day: number;
+  clientName: string;
+  girlId?: string;
+  reason: string;
+  severity: 'minor' | 'major' | 'critical';
+  escalatedToLawsuit: boolean;
+  resolved: boolean;
+}
+
+export interface Lawsuit {
+  id: string;
+  title: string;
+  description: string;
+  openedDay: number;
+  deadlineDay: number;
+  settlementCost: number;
+  influenceNeeded: number;
+  connectionNeeded: number;
+  status: 'active' | 'settled' | 'defended' | 'intimidated' | 'lost';
+}
+
+// --- IA Alpaca & Mémoire Persistante ---
+export interface ChatMessage {
+  id: string;
+  sender: 'player' | 'girl' | 'system';
+  text: string;
+  day: number;
+  phase: DayPhase;
+  timestamp: string;
+}
+
+export interface GirlPromise {
+  id: string;
+  description: string;
+  type: 'day_off' | 'bonus_money' | 'contraception_change' | 'resolve_conflict' | 'custom';
+  createdDay: number;
+  dueDay: number;
+  status: 'pending' | 'kept' | 'broken';
+}
+
+export interface GirlMemoryState {
+  personalityPrompt: string; // Éditable dans la fiche sur disque
+  speakingStyle: string;
+  lifeEvents: string[]; // Journal factuel auto-alimenté
+  memorySummary: string; // Résumé long terme pour ne pas saturer le contexte Alpaca
+  chatHistory: ChatMessage[];
+  promises: GirlPromise[];
+}
+
+export interface AlpacaConfig {
+  enabled: boolean;
+  baseUrl: string; // ex: http://127.0.0.1:11434
+  model: string;   // ex: llama3.1:8b ou mistral
+  temperature: number;
+  fallbackOffline: boolean;
+}
+
 export interface PhysicalProfile {
   age: number;
   height: number; // cm
@@ -165,6 +288,12 @@ export interface UnifiedGirl {
   daughterId?: string; // pour les mères de CorruptedSchool
   videoFolderAcademy?: string;
   videoFolderClub?: string;
+  // Extensions unifiées (Phase 1 -> 6)
+  health: GirlHealthState;
+  leave: GirlLeaveState;
+  relationships: Record<string, number>; // affinité -100 à +100 avec les autres filles
+  memory: GirlMemoryState;
+  diskFolder?: string; // nom du sous-dossier dans girlpacks/ si chargé ou sauvé sur disque
 }
 
 export interface AcademyRule {
@@ -332,6 +461,8 @@ export interface BoothClient {
   desiredFinisher: FinisherType;
   preferredHair?: HairColor;
   preferredBust?: BustType;
+  prefersPregnant?: boolean;
+  prefersLactating?: boolean;
   patience: number; // 0-100
   happiness: number; // 0-100
   basePayout: number;
@@ -375,6 +506,7 @@ export interface UnifiedGameState {
   money: number;
   academyPrestige: number;
   ptaSuspicion: number; // 0-100 (si trop haut, contrôle PTA !)
+  legalRisk: number;    // 0-100 (plaintes & risques de poursuites)
   reputation: number;
   influence: number;
   connection: number;
@@ -393,10 +525,17 @@ export interface UnifiedGameState {
   personalImprovementLevels: Record<string, number>;
   activeInvestmentIds: string[];
   missions: Mission[];
-  // Configuration vidéos locales Linux Mint
+  // Systèmes étendus (Phase 1 -> 6)
+  conflicts: GirlConflict[];
+  complaints: ClientComplaint[];
+  lawsuits: Lawsuit[];
+  cheatsEnabled: boolean;
+  alpaca: AlpacaConfig;
+  // Configuration dossiers & vidéos locales Linux Mint
   localPaths: {
     corruptedSchoolDir: string;
     clubLiberteDir: string;
+    girlpacksDir: string;
     enableLocalVideos: boolean;
   };
   // Logs / historique

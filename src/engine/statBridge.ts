@@ -5,12 +5,58 @@ import type {
   ClubStats,
   EyeColor,
   GirlConsents,
+  GirlHealthState,
+  GirlLeaveState,
+  GirlMemoryState,
   HairColor,
   PhysicalProfile,
   SkinComplexion,
   Specialty,
   UnifiedGirl,
 } from '../types/game';
+
+export function createDefaultGirlHealth(): GirlHealthState {
+  return {
+    contraception: 'condoms',
+    isPregnant: false,
+    pregnancyDay: 0,
+    pregnancyConfirmed: false,
+    isLactating: false,
+    lactationDaysLeft: 0,
+    childrenCount: 0,
+    babies: [],
+    stis: [],
+  };
+}
+
+export function createDefaultGirlLeave(): GirlLeaveState {
+  return {
+    onLeave: false,
+    daysRemaining: 0,
+    paid: true,
+  };
+}
+
+export function createDefaultGirlMemory(fullName: string, bio: string): GirlMemoryState {
+  return {
+    personalityPrompt: `Tu incarnes ${fullName}. ${bio}`,
+    speakingStyle: 'Naturelle, expressive, tutoie le directeur/patron selon son affection.',
+    lifeEvents: [],
+    memorySummary: '',
+    chatHistory: [],
+    promises: [],
+  };
+}
+
+export function ensureGirlDefaults(g: UnifiedGirl): UnifiedGirl {
+  return {
+    ...g,
+    health: g.health ?? createDefaultGirlHealth(),
+    leave: g.leave ?? createDefaultGirlLeave(),
+    relationships: g.relationships ?? {},
+    memory: g.memory ?? createDefaultGirlMemory(g.fullName, g.bio),
+  };
+}
 
 const clamp = (v: number, min = 0, max = 100) => Math.max(min, Math.min(max, Math.round(v)));
 
@@ -247,16 +293,95 @@ export function isEligibleForGraduation(girl: UnifiedGirl): { eligible: boolean;
 }
 
 /**
- * Importe un JSON CorruptedSchool (girl_config.json) ou Club-liberté (Description.json) ou UnifiedGirlPack
+/**
+ * Importe un JSON CorruptedSchool (girl_config.json), Club-liberté (Description.json),
+ * une fiche disque (`fiche.json` / `corrupted-club-unified-v2`) ou `corrupted-club-unified-v1`.
  */
 export function parseImportedGirlPack(rawJson: string, bioText = ''): UnifiedGirl {
   const data = JSON.parse(rawJson);
 
-  // Déjà au format unifié ?
-  if (data.format === 'corrupted-club-unified-v1' && data.girl) {
+  // Format unifié v1 ou v2 (fiche.json sur disque)
+  if ((data.format === 'corrupted-club-unified-v1' || data.format === 'corrupted-club-unified-v2') && data.girl) {
     const g = data.girl as UnifiedGirl;
     const synced = computeClubStatsFromAcademy(g.academy, g.physical, g.club);
-    return { ...g, club: synced.club, consents: synced.consents };
+    return ensureGirlDefaults({
+      ...g,
+      fullName: `${g.firstName} ${g.lastName}`.trim() || g.fullName,
+      club: synced.club,
+      consents: synced.consents,
+    });
+  }
+
+  // Fiche simplifiée directe sur disque (sans wrapper `{ format, girl }`, ou avec `physical` directement)
+  if (data.firstName && data.physical && (data.academy || data.club)) {
+    const partial = data as Partial<UnifiedGirl>;
+    const physical: PhysicalProfile = {
+      age: Number(partial.physical?.age ?? 20),
+      height: Number(partial.physical?.height ?? 165),
+      bustType: partial.physical?.bustType ?? 'MEDIUM',
+      eyeColor: partial.physical?.eyeColor ?? 'BROWN',
+      hairColor: partial.physical?.hairColor ?? 'BRUNETTE',
+      bodyType: partial.physical?.bodyType ?? 'AVERAGE',
+      skinComplexion: partial.physical?.skinComplexion ?? 'LIGHT',
+      traits: Array.isArray(partial.physical?.traits) ? partial.physical!.traits : [],
+    };
+    const academy: AcademyStats = {
+      affection: 15,
+      corruption: 10,
+      discipline: 15,
+      fear: 15,
+      intellect: 35,
+      naturism: 15,
+      grades: 40,
+      fame: 10,
+      shootProficiency: 15,
+      shootAcceptance: 15,
+      tolerance: 100,
+      arousal: 0,
+      motivation: 45,
+      obedience: 20,
+      examsCompleted: 0,
+      daysEnrolled: 1,
+      ...(partial.academy ?? {}),
+    };
+    const synced = computeClubStatsFromAcademy(academy, physical, partial.club);
+    const fullName = `${partial.firstName} ${partial.lastName ?? ''}`.trim();
+    return ensureGirlDefaults({
+      id: partial.id || fullName.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+      firstName: partial.firstName!,
+      lastName: partial.lastName ?? '',
+      fullName,
+      origin: partial.origin ?? 'custom_pack',
+      stage: partial.stage ?? 'academy',
+      bio: bioText || partial.bio || `${fullName}`,
+      locationFound: partial.locationFound,
+      physical,
+      academy,
+      club: synced.club,
+      consents: partial.consents ? { ...synced.consents, ...partial.consents } : synced.consents,
+      portraits: partial.portraits ?? {
+        clothed: '/assets/academy/girls/elsa_jean/clothed.webp',
+      },
+      moneyCost: partial.moneyCost ?? 800,
+      reputationCost: partial.reputationCost ?? 0,
+      influenceCost: partial.influenceCost ?? 0,
+      connectionCost: partial.connectionCost ?? 0,
+      inLottery: partial.inLottery ?? false,
+      revealedInScrambled: partial.revealedInScrambled ?? true,
+      schedule: partial.schedule ?? { morning: 'rest', evening: 'work', night: 'rest' },
+      backOfficeRole: partial.backOfficeRole ?? 'none',
+      equippedCostumeId: partial.equippedCostumeId ?? null,
+      alumniDiscountApplied: partial.alumniDiscountApplied ?? false,
+      lessonsTakenToday: partial.lessonsTakenToday ?? 0,
+      daughterId: partial.daughterId,
+      videoFolderAcademy: partial.videoFolderAcademy,
+      videoFolderClub: partial.videoFolderClub,
+      health: partial.health ?? createDefaultGirlHealth(),
+      leave: partial.leave ?? createDefaultGirlLeave(),
+      relationships: partial.relationships ?? {},
+      memory: partial.memory ?? createDefaultGirlMemory(fullName, bioText || partial.bio || ''),
+      diskFolder: partial.diskFolder,
+    });
   }
 
   // Format CorruptedSchool girl_config.json
@@ -348,6 +473,10 @@ export function parseImportedGirlPack(rawJson: string, bioText = ''): UnifiedGir
       equippedCostumeId: null,
       alumniDiscountApplied: false,
       lessonsTakenToday: 0,
+      health: createDefaultGirlHealth(),
+      leave: createDefaultGirlLeave(),
+      relationships: {},
+      memory: createDefaultGirlMemory(fullName, bioText || `${fullName} est issue d'un GirlPack Corrupted Academy importé.`),
     };
   }
 
@@ -451,6 +580,10 @@ export function parseImportedGirlPack(rawJson: string, bioText = ''): UnifiedGir
     equippedCostumeId: null,
     alumniDiscountApplied: false,
     lessonsTakenToday: 0,
+    health: createDefaultGirlHealth(),
+    leave: createDefaultGirlLeave(),
+    relationships: {},
+    memory: createDefaultGirlMemory(name, bioText || `${name} provient d'un GirlPack Venus's Club importé.`),
   };
 }
 
@@ -587,5 +720,12 @@ export function generateStreetRecruit(locationId: string, locationName: string, 
     equippedCostumeId: null,
     alumniDiscountApplied: false,
     lessonsTakenToday: 0,
+    health: createDefaultGirlHealth(),
+    leave: createDefaultGirlLeave(),
+    relationships: {},
+    memory: createDefaultGirlMemory(
+      `${fn} ${ln}`,
+      `Rencontrée à ${locationName} (Jour ${day}). Cherche une opportunité entre études à l'Académie et soirées au Venus's Club.`,
+    ),
   };
 }
