@@ -98,7 +98,7 @@ screen club_booths_screen():
                                     text ("Cabine #%d — Client %s | Acte : %s (Compétence : %s)" % (b_idx, cl["type"], cl["act"], cl["skill"])) size 19 bold True color "#ffffff"
                                     text ("Base %d$ · Bonheur client : %d%% · Réputation +%d" % (cl["pay"], cl["happiness"], cl["repGain"])) size 15 color "#4ade80"
                                     if cl.get("helpType"):
-                                        $ hstatus = "[OK] Servi" if cl.get("helpResolved") else ("[!] Demande : " + cl["helpType"])
+                                        $ hstatus = "OK · Servi" if cl.get("helpResolved") else ("(!) Demande : " + cl["helpType"])
                                         text ("Service Annexe : " + hstatus) size 15 color ("#4ade80" if cl.get("helpResolved") else "#fbbf24")
                                 vbox:
                                     spacing 6 yalign 0.5
@@ -119,9 +119,9 @@ screen club_booths_screen():
                 for fin in available_finishers():
                     $ ok_f, rsn = girl_consents_to_act(fg, fin["id"]) if (fg and fin["id"] != "none_finish") else (True, "")
                     if ok_f:
-                        textbutton ("[OK] " + fin["name"] + (" ([!] Risque grossesse)" if fin["id"] in ("creampie", "group_finish") and fg and not fg["contraception"] else "")) action Function(complete_booth_service, pending_finisher_booth, fin["id"]) text_size 17 text_color "#4ade80"
+                        textbutton ("OK · " + fin["name"] + (" ((!) Risque grossesse)" if fin["id"] in ("creampie", "group_finish") and fg and not fg["contraception"] else "")) action Function(complete_booth_service, pending_finisher_booth, fin["id"]) text_size 17 text_color "#4ade80"
                     else:
-                        text ("[Verrou] %s — %s" % (fin["name"], rsn)) size 15 color "#94a3b8"
+                        text ("Verrou · %s — %s" % (fin["name"], rsn)) size 15 color "#94a3b8"
                 textbutton "Annuler" action SetVariable("pending_finisher_booth", -1) text_size 15
 
 screen club_lounge_screen():
@@ -243,10 +243,10 @@ screen club_policies_screen():
                                     spacing 14
                                     vbox:
                                         xsize 1280
-                                        text ("%s [%s]" % (pol["name"], pol["cat"].upper())) size 18 bold True color "#ffffff"
+                                        text ("%s (%s)" % (pol["name"], pol["cat"].upper())) size 18 bold True color "#ffffff"
                                         text ("%s (Ouverture min : %d · Compétence : %s)" % (pol["desc"], pol["minOpen"], pol["skill"])) size 15 color "#cbd5e1"
                                     if active:
-                                        text "[OK] ACTIVE" color "#4ade80" bold True yalign 0.5
+                                        text "OK · ACTIVE" color "#4ade80" bold True yalign 0.5
                                     else:
                                         textbutton ("Débloquer (%d$)" % pol["cost"]) action Function(buy_policy, pol["id"]) text_size 16 yalign 0.5
 
@@ -278,7 +278,7 @@ screen club_improvements_screen():
                                     if not maxed:
                                         text ("Prochain palier : %s" % imp["subs"][lvl]) size 14 color "#fde047"
                                 if maxed:
-                                    text "[OK] MAX" color "#4ade80" bold True yalign 0.5
+                                    text "OK · MAX" color "#4ade80" bold True yalign 0.5
                                 else:
                                     textbutton ("Construire (%d$)" % imp["prices"][lvl]) action Function(buy_club_improvement, imp["id"]) text_size 16 yalign 0.5
 
@@ -380,7 +380,7 @@ screen club_nicole_screen():
                                         text m["name"] size 17 bold True color "#ffffff"
                                         text ("+%d$ & +%d PA" % (m["rewardMoney"], m["rewardAP"])) size 14 color "#cbd5e1"
                                     if done:
-                                        text "[OK] REÇU" color "#4ade80" bold True
+                                        text "OK · REÇU" color "#4ade80" bold True
                                     else:
                                         textbutton "Réclamer" action Function(claim_nicole_mission, m["id"]) text_size 15
 
@@ -397,7 +397,7 @@ screen club_nicole_screen():
                                         text ("%s (%d/%d)" % (it["name"], cur, it["max"])) size 16 bold True color "#ffffff"
                                         text it["desc"] size 14 color "#cbd5e1"
                                     if mx:
-                                        text "[OK] MAX" color "#4ade80" bold True
+                                        text "OK · MAX" color "#4ade80" bold True
                                     else:
                                         textbutton ("Débloquer (%d PA)" % it["costs"][cur]) action Function(buy_nicole_unlock, it["id"]) text_size 15
             vbox:
@@ -408,11 +408,11 @@ screen club_nicole_screen():
                 if nicole_unlocks.get("nic_date_tennis", 0) > 0:
                     textbutton "Date Match de Tennis" action [SetVariable("nicole_date_type", "tennis"), Return("run_nicole_date")] text_size 17 text_color "#4ade80"
                 else:
-                    text "[Verrou] Date Tennis (30 PA à gauche)" size 16 color "#94a3b8"
+                    text "Verrou · Date Tennis (30 PA à gauche)" size 16 color "#94a3b8"
                 if nicole_unlocks.get("nic_date_baseball", 0) > 0:
                     textbutton "Date Baseball / Sport" action [SetVariable("nicole_date_type", "baseball"), Return("run_nicole_date")] text_size 17 text_color "#4ade80"
                 else:
-                    text "[Verrou] Date Baseball (45 PA à gauche)" size 16 color "#94a3b8"
+                    text "Verrou · Date Baseball (45 PA à gauche)" size 16 color "#94a3b8"
 
                 text "Boutique Coach Personnel (Bonus de Dates)" size 20 bold True color "#38bdf8"
                 for p in PERSONAL_DATE_IMPS:
@@ -426,7 +426,7 @@ screen club_nicole_screen():
                                 text p["name"] size 17 bold True color "#ffffff"
                                 text p["desc"] size 14 color "#cbd5e1"
                             if pdone:
-                                text "[OK] ACQUIS" color "#4ade80" bold True
+                                text "OK · ACQUIS" color "#4ade80" bold True
                             else:
                                 textbutton ("Acheter (%d$)" % p["cost"]) action Function(buy_personal_date_imp, p["id"]) text_size 15
 
@@ -457,7 +457,7 @@ screen club_crime_screen():
                                         text srv["name"] size 18 bold True color "#ffffff"
                                         text ("%s (Frais : %d$/jour)" % (srv["desc"], srv["fee"])) size 14 color "#cbd5e1"
                                     if active:
-                                        text "[OK] ACTIF" color "#4ade80" bold True yalign 0.5
+                                        text "OK · ACTIF" color "#4ade80" bold True yalign 0.5
                                     else:
                                         textbutton ("Activer (%d$)" % srv["cost"]) action Function(buy_crime_service, srv["id"]) text_size 15 yalign 0.5
             vbox:

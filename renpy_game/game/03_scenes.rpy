@@ -340,37 +340,37 @@ label _exam_loop:
 
     menu:
         "[g['name']] — [req_txt]"
-        "[Général] Interrogation & Encouragements (-8 Tol)":
+        "(Général) Interrogation & Encouragements (-8 Tol)":
             $ act = EXAM_ACTIONS_LIST[0]
             jump _do_exam_act
-        "[Tenue] Inspection de l'uniforme (-12 Tol)":
+        "(Tenue) Inspection de l'uniforme (-12 Tol)":
             $ act = EXAM_ACTIONS_LIST[1]
             jump _do_exam_act
-        "[Poitrine] Exercice Topless (Cor 15, Aff 5)" if force_ok or (g["corruption"] >= 15 and g["affection"] >= 5):
+        "(Poitrine) Exercice Topless (Cor 15, Aff 5)" if force_ok or (g["corruption"] >= 15 and g["affection"] >= 5):
             $ act = EXAM_ACTIONS_LIST[2]
             $ outfit_mode = "lingerie"
             jump _do_exam_act
-        "[Fesses] Correction & Contact (Cor 20, Aff 10)" if force_ok or (g["corruption"] >= 20 and g["affection"] >= 10):
+        "(Fesses) Correction & Contact (Cor 20, Aff 10)" if force_ok or (g["corruption"] >= 20 and g["affection"] >= 10):
             $ act = EXAM_ACTIONS_LIST[3]
             $ outfit_mode = "lingerie"
             jump _do_exam_act
-        "[Jambes] Massage cuisses & épaules (Cor 20, Aff 15)" if force_ok or (g["corruption"] >= 20 and g["affection"] >= 15):
+        "(Jambes) Massage cuisses & épaules (Cor 20, Aff 15)" if force_ok or (g["corruption"] >= 20 and g["affection"] >= 15):
             $ act = EXAM_ACTIONS_LIST[4]
             $ outfit_mode = "lingerie"
             jump _do_exam_act
-        "[Intime] Caresse intime (Cor 30, Aff 15)" if force_ok or (g["corruption"] >= 30 and g["affection"] >= 15):
+        "(Intime) Caresse intime (Cor 30, Aff 15)" if force_ok or (g["corruption"] >= 30 and g["affection"] >= 15):
             $ act = EXAM_ACTIONS_LIST[5]
             $ outfit_mode = "naked"
             jump _do_exam_act
-        "[Mains] Travaux pratiques Manuel (Cor 35, Aff 15)" if force_ok or (g["corruption"] >= 35 and g["affection"] >= 15):
+        "(Mains) Travaux pratiques Manuel (Cor 35, Aff 15)" if force_ok or (g["corruption"] >= 35 and g["affection"] >= 15):
             $ act = EXAM_ACTIONS_LIST[6]
             $ outfit_mode = "naked"
             jump _do_exam_act
-        "[Oral] Examen Oral Spécialisé (Cor 50, Aff 20)" if force_ok or (g["corruption"] >= 50 and g["affection"] >= 20):
+        "(Oral) Examen Oral Spécialisé (Cor 50, Aff 20)" if force_ok or (g["corruption"] >= 50 and g["affection"] >= 20):
             $ act = EXAM_ACTIONS_LIST[7]
             $ outfit_mode = "naked"
             jump _do_exam_act
-        "[Intime] Évaluation Finale Complète (Cor 65, Aff 25)" if force_ok or (g["corruption"] >= 65 and g["affection"] >= 25):
+        "(Intime) Évaluation Finale Complète (Cor 65, Aff 25)" if force_ok or (g["corruption"] >= 65 and g["affection"] >= 25):
             $ act = EXAM_ACTIONS_LIST[8]
             $ outfit_mode = "naked"
             jump _do_exam_act
@@ -411,7 +411,7 @@ label _exam_end:
     $ total_exams_done += 1
     $ academy_prestige = min(100, academy_prestige + 4)
     $ unlock_achievement("ach_first_exam")
-    $ last_event_msg = "Examen %s terminé : %s [%s %d%%] (Cor %d, Nat %d)." % (sub["name"], g["name"], grade_letter(g["grades"]), g["grades"], g["corruption"], g["naturism"])
+    $ last_event_msg = "Examen %s terminé : %s (%s %d%%) (Cor %d, Nat %d)." % (sub["name"], g["name"], grade_letter(g["grades"]), g["grades"], g["corruption"], g["naturism"])
     $ advance_phase()
     $ current_screen_name = "classroom_screen"
     jump hub_loop

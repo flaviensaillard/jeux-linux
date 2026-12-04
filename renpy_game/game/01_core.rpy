@@ -406,10 +406,10 @@ init python:
                 g["corruption"] = min(100, g["corruption"] + r["cor"])
                 g["naturism"] = min(100, g["naturism"] + r["nat"])
             unlock_achievement("ach_pta_win")
-            last_event_msg = "[OK] Règle adoptée par le PTA (%d Pour / %d Contre) : %s !" % (yes_v, no_v, r["name"])
+            last_event_msg = "OK · Règle adoptée par le PTA (%d Pour / %d Contre) : %s !" % (yes_v, no_v, r["name"])
         else:
             pta_suspicion = min(100, pta_suspicion + 6)
-            last_event_msg = "[X] Règle rejetée par le PTA (%d Pour / %d Contre). Séduisez les mères ou baissez la suspicion !" % (yes_v, no_v)
+            last_event_msg = "Refus · Règle rejetée par le PTA (%d Pour / %d Contre). Séduisez les mères ou baissez la suspicion !" % (yes_v, no_v)
         return (passed, yes_v, no_v, details)
 
     def buy_academy_upgrade(uid):
@@ -669,12 +669,12 @@ init python:
             return
         ok, reason = girl_consents_to_act(g, cl["act_id"])
         if not ok:
-            last_event_msg = "[X] %s refuse %s (%s)." % (g["name"], cl["act"], reason)
+            last_event_msg = "Refus · %s refuse %s (%s)." % (g["name"], cl["act"], reason)
             return
         if cl.get("skill") == "group":
             club_others = [x for x in stage_girls(["club"]) if x["id"] != g["id"]]
             if not club_others:
-                last_event_msg = "[X] Un acte de Groupe requiert au moins 2 recrues disponibles au Club !"
+                last_event_msg = "Refus · Un acte de Groupe requiert au moins 2 recrues disponibles au Club !"
                 return
         cl["assigned_gid"] = gid
         pending_finisher_booth = booth_idx

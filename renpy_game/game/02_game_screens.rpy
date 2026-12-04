@@ -48,7 +48,7 @@ screen top_hud():
         xpos 14 ypos 104
         background "#020617cc"
         padding (12, 5)
-        text "[last_event_msg]" size 16 color "#e2e8f0"
+        text last_event_msg substitute False size 16 color "#e2e8f0"
 
 screen city_map_screen():
     add "academy/bg/city_map.webp" fit "cover"
@@ -228,7 +228,7 @@ screen academy_office_screen():
                                                 text r["desc"] size 15 color "#cbd5e1"
                                                 text ("Prestige req : %d · Difficulté vote PTA : %d" % (r["reqPres"], r["diff"])) size 14 color "#94a3b8"
                                             if active_r:
-                                                text "[OK] VOTÉE" color "#4ade80" bold True yalign 0.5
+                                                text "OK · VOTÉE" color "#4ade80" bold True yalign 0.5
                                             else:
                                                 textbutton ("Proposer au Vote (%d$ École)" % r["cost"]) action [SetVariable("pta_candidate_rule_id", r["id"]), Return("run_pta_vote")] text_size 15 yalign 0.5
                     vbox:
@@ -266,7 +266,7 @@ screen academy_office_screen():
                                         text u["name"] size 18 bold True color "#ffffff"
                                         text u["desc"] size 15 color "#cbd5e1"
                                     if u_done:
-                                        text "[OK] CONSTRUIT" color "#4ade80" bold True yalign 0.5
+                                        text "OK · CONSTRUIT" color "#4ade80" bold True yalign 0.5
                                     else:
                                         textbutton ("Construire (%d$ École)" % u["cost"]) action Function(buy_academy_upgrade, u["id"]) text_size 16 yalign 0.5
 
@@ -293,7 +293,7 @@ screen academy_office_screen():
                                         text sp["name"] size 18 bold True color "#ffffff"
                                         text ("%s (Requis Prestige %d)" % (sp["desc"], sp["reqPres"])) size 15 color "#cbd5e1"
                                     if signed:
-                                        text "[OK] ACTIF" color "#4ade80" bold True yalign 0.5
+                                        text "OK · ACTIF" color "#4ade80" bold True yalign 0.5
                                     else:
                                         textbutton "Signer Contrat" action Function(sign_sponsor, sp["id"]) text_size 16 yalign 0.5
 
@@ -367,7 +367,7 @@ screen academy_office_screen():
                             frame:
                                 background ("#064e3b88" if ok_ac else "#1e293bee") xfill True padding (10, 8)
                                 vbox:
-                                    text (("[OK] " if ok_ac else "[Verrou] ") + ac["name"]) size 17 bold True color ("#4ade80" if ok_ac else "#94a3b8")
+                                    text (("OK · " if ok_ac else "Verrou · ") + ac["name"]) size 17 bold True color ("#4ade80" if ok_ac else "#94a3b8")
                                     text ac["desc"] size 14 color "#cbd5e1"
 
 screen classroom_screen():
@@ -403,7 +403,7 @@ screen classroom_screen():
                     if sub_ok:
                         textbutton sub["name"] action SetVariable("selected_exam_subject", sub["id"]) text_size 15 text_color ("#fde047" if selected_exam_subject == sub["id"] else "#cbd5e1")
                     else:
-                        text ("[Verrou] " + sub["name"]) size 14 color "#64748b" yalign 0.5
+                        text ("Verrou · " + sub["name"]) size 14 color "#64748b" yalign 0.5
 
     if not class_girls:
         frame:
@@ -418,7 +418,7 @@ screen classroom_screen():
                     vbox:
                         spacing 6 xalign 0.5
                         add Transform(get_girl_portrait(g["id"]), xysize=(370, 550), fit="contain") xalign 0.5
-                        text ("%s [%s %d%%]" % (g["name"], grade_letter(g["grades"]), g["grades"])) size 22 bold True color "#ffffff" xalign 0.5
+                        text ("%s (%s %d%%)" % (g["name"], grade_letter(g["grades"]), g["grades"])) size 22 bold True color "#ffffff" xalign 0.5
                         text ("Aff %d · Cor %d · Nat %d · Peur %d" % (g["affection"], g["corruption"], g["naturism"], g["fear"])) size 15 color "#cbd5e1" xalign 0.5
                         hbox:
                             spacing 8 xalign 0.5
