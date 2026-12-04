@@ -433,8 +433,8 @@ function buildUnifiedGirl(academyPack, clubPack) {
     alumniDiscountApplied: false,
     lessonsTakenToday: 0,
     ...(academyPack?.daughterId ? { daughterId: academyPack.daughterId } : {}),
-    videoFolderAcademy: academyPack ? 'videos/academy' : undefined,
-    videoFolderClub: clubPack ? 'videos/club' : undefined,
+    videoFolderAcademy: 'videos/academy',
+    videoFolderClub: 'videos/club',
     diskFolder: id,
   };
 }
@@ -504,7 +504,10 @@ function main() {
     const girl = buildUnifiedGirl(pair.academy, pair.club);
     const targetDir = path.join(outRoot, girl.id);
     const portraitsDir = path.join(targetDir, 'portraits');
-    fs.mkdirSync(portraitsDir, { recursive: true });
+    fs.mkdirSync(path.join(portraitsDir, 'academy'), { recursive: true });
+    fs.mkdirSync(path.join(portraitsDir, 'club'), { recursive: true });
+    fs.mkdirSync(path.join(targetDir, 'videos', 'academy'), { recursive: true });
+    fs.mkdirSync(path.join(targetDir, 'videos', 'club'), { recursive: true });
 
     // 1. Copier les portraits Academy (fullbody prioritaires + sous-dossier academy/)
     if (pair.academy) {

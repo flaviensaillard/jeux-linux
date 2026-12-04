@@ -191,7 +191,10 @@ function localGameBridgePlugin(): Plugin {
             }
             const safeFolder = String(girl.diskFolder || girl.id).replace(/[^a-zA-Z0-9_-]/g, '_');
             const targetDir = path.join(baseDir, safeFolder);
-            fs.mkdirSync(path.join(targetDir, 'portraits'), { recursive: true });
+            fs.mkdirSync(path.join(targetDir, 'portraits', 'academy'), { recursive: true });
+            fs.mkdirSync(path.join(targetDir, 'portraits', 'club'), { recursive: true });
+            fs.mkdirSync(path.join(targetDir, 'videos', 'academy'), { recursive: true });
+            fs.mkdirSync(path.join(targetDir, 'videos', 'club'), { recursive: true });
             const payload = {
               format: 'corrupted-club-unified-v2',
               updatedAt: new Date().toISOString(),
@@ -214,7 +217,10 @@ function localGameBridgePlugin(): Plugin {
               if (!g || typeof g.id !== 'string') continue;
               const safeFolder = String(g.diskFolder || g.id).replace(/[^a-zA-Z0-9_-]/g, '_');
               const targetDir = path.join(baseDir, safeFolder);
-              fs.mkdirSync(path.join(targetDir, 'portraits'), { recursive: true });
+              fs.mkdirSync(path.join(targetDir, 'portraits', 'academy'), { recursive: true });
+              fs.mkdirSync(path.join(targetDir, 'portraits', 'club'), { recursive: true });
+              fs.mkdirSync(path.join(targetDir, 'videos', 'academy'), { recursive: true });
+              fs.mkdirSync(path.join(targetDir, 'videos', 'club'), { recursive: true });
               const payload = {
                 format: 'corrupted-club-unified-v2',
                 updatedAt: new Date().toISOString(),
