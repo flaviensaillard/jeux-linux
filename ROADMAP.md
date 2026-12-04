@@ -177,7 +177,9 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
   - Intégrer la boucle médicale complète (infirmerie, dépistage, contraception, suivi grossesse, congés et remplacement Back Office).
 - **Phase 4 — Conflits entre Filles & Plaintes / Risques Juridiques** :
   - Ajouter le graphe d'affinités, événements de conflits en loge/cabine, plaintes clients et gestion des poursuites judiciaires.
-- **Phase 5 — Moteur IA Alpaca (Linux Mint) & Scènes Narratives** :
-  - Brancher `/api/ai-dialogue` sur Alpaca/Ollama local avec prompts contextuels et fallback hors-ligne, puis enrichir les scènes clés.
-- **Phase 6 — Synergies Avancées, Audio & Finitions UX** :
-  - Double vie des élèves, duos mère/fille en cabine, raccourcis clavier, bilan de soirée, bruitages et option sauvegarde cloud Supabase.
+- ✅ **Phase 1 — Fiches GirlPack sur disque + Éditeur Live + Triche centralisée (`Alt+T`)**
+- ✅ **Phase 2 — Fusion automatique de tes dossiers Linux Mint (`tools/merge-girlpacks.mjs`)**
+- ✅ **Phase 3 — Contraception, IST/Dépistages, Congés, Grossesse 10 jours, Lactation & Bébés**
+- ✅ **Phase 4 — Conflits entre filles, Plaintes clients & Procès (Accord, Influence, Crime)**
+- ✅ **Phase 5 — Moteur IA Alpaca (Linux Mint), Chat libre anytime, Mémoire 2 niveaux, Promesses, Médiation à 3 & Briefing Nicole (`GUIDE_ALPACA_LINUX_MINT.md`)**
+- ✅ **Phase 6 — Événements narratifs & Synergies Académie↔Club, Bilan de fin de journée, Presets UX, Raccourcis clavier & Sauvegarde Cloud Supabase optionnelle**

@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
-import { Download, FolderCog, Image, Save, Trash2, Upload } from 'lucide-react';
+import { Cloud, CloudDownload, CloudUpload, Download, FolderCog, Image, Keyboard, Save, Sliders, Upload } from 'lucide-react';
 import { listSaveSlots, saveToSlot, type SaveSlot } from '../../engine/gameStore';
 import { getPortraitForOpenness } from '../../engine/statBridge';
-import type { LifeStage, UnifiedGameState } from '../../types/game';
+import { GAME_PRESETS } from '../../engine/narrativeEventsEngine';
+import {
+  SUPABASE_SETUP_SQL,
+  downloadSaveFromSupabase,
+  testSupabaseConnection,
+  uploadSaveToSupabase,
+} from '../../engine/supabaseCloudSave';
+import type { GamePreset, LifeStage, UnifiedGameState } from '../../types/game';
 
 interface Props {
   state: UnifiedGameState;
@@ -18,6 +25,8 @@ export const GallerySettingsView: React.FC<Props> = ({
   const [filter, setFilter] = useState<'all' | LifeStage>('all');
   const [slots, setSlots] = useState<SaveSlot[]>(() => listSaveSlots());
   const [msg, setMsg] = useState<string>('');
+  const [cloudBusy, setCloudBusy] = useState<boolean>(false);
+  const [showSql, setShowSql] = useState<boolean>(false);
 
   const filteredGirls =
     filter === 'all' ? state.girls : state.girls.filter((g) => g.stage === filter);
@@ -41,6 +50,36 @@ export const GallerySettingsView: React.FC<Props> = ({
     a.download = `save_corrupted_club_jour_${state.day}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleTestSupabase = async () => {
+    setCloudBusy(true);
+    const res = await testSupabaseConnection(state.supabase);
+    setCloudBusy(false);
+    setMsg(res.message);
+  };
+
+  const handleUploadSupabase = async () => {
+    setCloudBusy(true);
+    const res = await uploadSaveToSupabase(state);
+    setCloudBusy(false);
+    if (res.ok && res.syncedAt) {
+      onUpdateState((prev) => ({
+        ...prev,
+        supabase: { ...prev.supabase, lastSyncAt: res.syncedAt },
+      }));
+    }
+    setMsg(res.message);
+  };
+
+  const handleDownloadSupabase = async () => {
+    setCloudBusy(true);
+    const res = await downloadSaveFromSupabase(state.supabase);
+    setCloudBusy(false);
+    if (res.ok && res.state) {
+      onLoadFullState(res.state);
+    }
+    setMsg(res.message);
   };
 
   const handleImportSave = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -274,6 +313,148 @@ export const GallerySettingsView: React.FC<Props> = ({
             />
           </label>
         </div>
+      </div>
+
+      {/* Presets UX & Raccourcis Clavier */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-2xl border border-amber-500/30 bg-slate-900/90 p-5 space-y-3">
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Sliders className="h-5 w-5 text-amber-400" />
+            Preset d’Expérience (Difficulté & Rythme)
+          </h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+            {(Object.keys(GAME_PRESETS) as GamePreset[]).map((key) => {
+              const p = GAME_PRESETS[key];
+              const active = state.preset === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => {
+                    onUpdateState((prev) => ({ ...prev, preset: key }));
+                    setMsg(`Preset activé : ${p.label}`);
+                  }}
+                  className={`rounded-xl border p-3 text-left transition ${
+                    active
+                      ? 'border-amber-400 bg-amber-500/15 text-white'
+                      : 'border-white/10 bg-slate-950/70 text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  <div className="font-bold">{p.label}</div>
+                  <div className="mt-1 text-[11px] text-slate-400">{p.description}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-sky-500/30 bg-slate-900/90 p-5 space-y-3">
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Keyboard className="h-5 w-5 text-sky-400" />
+            Raccourcis Clavier Rapides
+          </h2>
+          <div className="grid grid-cols-2 gap-2 text-xs text-slate-300">
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + P</kbd> · Parler (IA Alpaca)</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + A</kbd> · Bureau Académie</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + C</kbd> · Club Hub</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + S</kbd> · Infirmerie / Santé</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + L</kbd> · Litiges & Procès</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5"><kbd className="font-mono text-amber-300">Alt + N</kbd> · Phase suivante</div>
+            <div className="rounded-lg bg-slate-950 px-2.5 py-1.5 col-span-2"><kbd className="font-mono text-amber-300">Alt + T</kbd> · Ouvrir / Fermer la Console de Triche</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Sauvegarde Cloud Supabase (Optionnelle) */}
+      <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/90 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold text-white flex items-center gap-2">
+            <Cloud className="h-5 w-5 text-emerald-400" />
+            Sauvegarde Cloud Supabase (Optionnelle)
+          </h2>
+          <div className="flex items-center gap-3 text-xs">
+            {state.supabase.lastSyncAt && (
+              <span className="text-emerald-300">Dernière sync : {state.supabase.lastSyncAt}</span>
+            )}
+            <button
+              onClick={() => setShowSql((v) => !v)}
+              className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-semibold text-slate-200 hover:bg-white/10"
+            >
+              {showSql ? 'Masquer SQL' : 'Voir SQL table'}
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-4">
+          <label className="text-slate-400">
+            URL Projet Supabase :
+            <input
+              placeholder="https://xxxx.supabase.co"
+              value={state.supabase.url}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  supabase: { ...prev.supabase, url: e.target.value },
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+            />
+          </label>
+          <label className="text-slate-400">
+            Clé Anon publique :
+            <input
+              type="password"
+              placeholder="eyJhbGciOi..."
+              value={state.supabase.anonKey}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  supabase: { ...prev.supabase, anonKey: e.target.value },
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+            />
+          </label>
+          <label className="text-slate-400">
+            Nom du slot Cloud :
+            <input
+              value={state.supabase.slotName}
+              onChange={(e) =>
+                onUpdateState((prev) => ({
+                  ...prev,
+                  supabase: { ...prev.supabase, slotName: e.target.value },
+                }))
+              }
+              className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-1.5 text-white font-mono"
+            />
+          </label>
+          <div className="flex items-end gap-2">
+            <button
+              disabled={cloudBusy}
+              onClick={handleTestSupabase}
+              className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 font-bold text-white hover:bg-white/10 disabled:opacity-50"
+            >
+              Tester
+            </button>
+            <button
+              disabled={cloudBusy}
+              onClick={handleUploadSupabase}
+              className="flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-2 font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+            >
+              <CloudUpload className="h-3.5 w-3.5" /> Sauver
+            </button>
+            <button
+              disabled={cloudBusy}
+              onClick={handleDownloadSupabase}
+              className="flex items-center gap-1 rounded-lg bg-sky-500 px-3 py-2 font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+            >
+              <CloudDownload className="h-3.5 w-3.5" /> Charger
+            </button>
+          </div>
+        </div>
+        {showSql && (
+          <pre className="overflow-x-auto rounded-xl border border-white/10 bg-slate-950 p-3 text-[11px] text-emerald-300">
+            {SUPABASE_SETUP_SQL}
+          </pre>
+        )}
       </div>
 
       {/* Galerie unifiée */}

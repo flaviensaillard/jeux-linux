@@ -506,6 +506,49 @@ export interface GameNotification {
   message: string;
 }
 
+export type GamePreset = 'balanced' | 'sandbox' | 'hardcore';
+
+export interface NarrativeEventChoice {
+  id: string;
+  label: string;
+  description: string;
+  costMoney?: number;
+  minInfluence?: number;
+}
+
+export interface NarrativeEvent {
+  id: string;
+  title: string;
+  category: 'double_life' | 'mother_daughter' | 'vip_gala' | 'inspection' | 'rivalry' | 'recruitment';
+  description: string;
+  involvedGirlIds: string[];
+  choices: NarrativeEventChoice[];
+}
+
+export interface DailyNightSummary {
+  day: number;
+  netMoney: number;
+  academyIncome: number;
+  sponsorIncome: number;
+  investmentIncome: number;
+  backOfficeBonus: number;
+  expenses: number;
+  healthCost: number;
+  activePregnancies: number;
+  activeConflicts: number;
+  activeLawsuits: number;
+  notices: string[];
+}
+
+export interface SupabaseCloudConfig {
+  enabled: boolean;
+  url: string;
+  anonKey: string;
+  tableName: string;
+  slotName: string;
+  lastSyncAt?: string;
+}
+
 export interface UnifiedGameState {
   version: string;
   academyName: string;
@@ -536,12 +579,16 @@ export interface UnifiedGameState {
   activeInvestmentIds: string[];
   missions: Mission[];
   // Systèmes étendus (Phase 1 -> 6)
+  preset: GamePreset;
   pendingBirths: PendingBirth[];
+  pendingEvent: NarrativeEvent | null;
+  lastNightSummary: DailyNightSummary | null;
   conflicts: GirlConflict[];
   complaints: ClientComplaint[];
   lawsuits: Lawsuit[];
   cheatsEnabled: boolean;
   alpaca: AlpacaConfig;
+  supabase: SupabaseCloudConfig;
   // Configuration dossiers & vidéos locales Linux Mint
   localPaths: {
     corruptedSchoolDir: string;

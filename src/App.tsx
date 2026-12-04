@@ -18,6 +18,7 @@ import { HealthClinicView } from './components/tools/HealthClinicView';
 import { BirthChoiceModal } from './components/tools/BirthChoiceModal';
 import { SocialLegalView } from './components/tools/SocialLegalView';
 import { GirlChatView } from './components/tools/GirlChatView';
+import { NarrativeEventModal, NightSummaryModal } from './components/tools/NarrativeEventModal';
 import {
   advancePhaseOrDay,
   createInitialGameState,
@@ -26,6 +27,7 @@ import {
   saveToSlot,
 } from './engine/gameStore';
 import { syncGirlPacksFromDisk } from './engine/girlpackSync';
+import { resolveNarrativeEventChoice } from './engine/narrativeEventsEngine';
 import type { GameMode, UnifiedGameState } from './types/game';
 
 const AUTOSAVE_KEY = 'corrupted_club_unified_autosave_v1';
@@ -72,12 +74,37 @@ export function App() {
     };
   }, []);
 
-  // Raccourci Alt+T pour la Console de Triche
+  // Raccourcis clavier globaux (Alt+T, Alt+P, Alt+C, Alt+A, Alt+S, Alt+L, Alt+N)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey && (e.key === 't' || e.key === 'T') && state.cheatsEnabled) {
+      if (!e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 't' && state.cheatsEnabled) {
         e.preventDefault();
         setCheatOpen((v) => !v);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (key === 'p') {
+        e.preventDefault();
+        setMode('girl_chat');
+      } else if (key === 'c') {
+        e.preventDefault();
+        setMode('club_hub');
+      } else if (key === 'a') {
+        e.preventDefault();
+        setMode('academy_office');
+      } else if (key === 's') {
+        e.preventDefault();
+        setMode('health_clinic');
+      } else if (key === 'l') {
+        e.preventDefault();
+        setMode('social_legal');
+      } else if (key === 'n') {
+        e.preventDefault();
+        setState((prev) => advancePhaseOrDay(prev));
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -277,6 +304,33 @@ export function App() {
           }}
         />
       )}
+
+      {state.pendingEvent && mode !== 'menu' && (
+        <NarrativeEventModal
+          state={state}
+          event={state.pendingEvent}
+          onChoose={(choiceId) => {
+            const res = resolveNarrativeEventChoice(state, choiceId);
+            setState(res.nextState);
+            if (res.summary) showToast(res.summary);
+          }}
+        />
+      )}
+
+      {!state.pendingEvent &&
+        state.pendingBirths.length === 0 &&
+        state.lastNightSummary &&
+        mode !== 'menu' && (
+          <NightSummaryModal
+            summary={state.lastNightSummary}
+            onClose={() =>
+              setState((prev) => ({
+                ...prev,
+                lastNightSummary: null,
+              }))
+            }
+          />
+        )}
     </div>
   );
 }

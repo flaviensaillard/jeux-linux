@@ -14,6 +14,7 @@ import {
 import { CLUB_COSTUMES, CLUB_POLICIES } from '../../data/clubCatalog';
 import { resolveLocalVideoUrl, updateMissions } from '../../engine/gameStore';
 import { PREGNANCY_DURATION_DAYS, resolveBoothMedicalOutcome } from '../../engine/healthSystem';
+import { getPresetMultipliers } from '../../engine/narrativeEventsEngine';
 import { createComplaint, getActiveConflictsForGirl } from '../../engine/socialLegalSystem';
 import { getPortraitForOpenness } from '../../engine/statBridge';
 import type {
@@ -180,9 +181,10 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
           return booth;
         }
 
-        // Attente d'assignation : patience baisse doucement
+        // Attente d'assignation : patience baisse selon le Preset UX
         if (!booth.girlId) {
-          const nextPatience = booth.client.patience - 2 * speed;
+          const drain = 2 * speed * getPresetMultipliers(curState.preset).patienceDrainMult;
+          const nextPatience = booth.client.patience - drain;
           if (nextPatience <= 0) {
             departedAngry.push(booth.client);
             return { ...booth, client: null };
@@ -359,12 +361,14 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
       (booth.client.prefersLactating && girl.health.isLactating);
     const fetishMul = fetishMatch ? 1.65 : 1;
 
+    const presetMult = getPresetMultipliers(state.preset);
     const happinessFactor = 0.7 + booth.client.happiness / 150;
     const payout = Math.round(
       (booth.client.basePayout + (matchedFav ? meta.bonus : Math.round(meta.bonus * 0.45))) *
         happinessFactor *
         earningsMul *
-        fetishMul,
+        fetishMul *
+        presetMult.payoutMult,
     );
     const repGain = Math.round((matchedFav ? 2 : 1) * repMul + (fetishMatch ? 1 : 0));
     const infGain = booth.client.type === 'VIP' || booth.client.type === 'MAFIA' ? 1 : 0;

@@ -5,6 +5,7 @@ import { computeClubStatsFromAcademy, ensureGirlDefaults } from './statBridge';
 import { processDailyHealthAndLeave } from './healthSystem';
 import { processDailySocialAndLegal } from './socialLegalSystem';
 import { processDailyPromises } from './aiDialogueEngine';
+import { getPresetMultipliers, maybeGenerateNarrativeEvent } from './narrativeEventsEngine';
 import type { DayPhase, GameNotification, UnifiedGameState, UnifiedGirl } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'corrupted_club_unified_saves_v1';
@@ -47,7 +48,10 @@ export function createInitialGameState(): UnifiedGameState {
     personalImprovementLevels: {},
     activeInvestmentIds: [],
     missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+    preset: 'balanced',
     pendingBirths: [],
+    pendingEvent: null,
+    lastNightSummary: null,
     conflicts: [],
     complaints: [],
     lawsuits: [],
@@ -58,6 +62,13 @@ export function createInitialGameState(): UnifiedGameState {
       model: 'llama3.1:8b',
       temperature: 0.8,
       fallbackOffline: true,
+    },
+    supabase: {
+      enabled: false,
+      url: '',
+      anonKey: '',
+      tableName: 'jeux_linux_saves',
+      slotName: 'default',
     },
     localPaths: {
       corruptedSchoolDir: '/home/anonym/Téléchargements/CorruptedSchool/game',
@@ -92,13 +103,17 @@ export function migrateGameState(raw: Partial<UnifiedGameState>): UnifiedGameSta
     ...base,
     ...raw,
     version: '1.1.0',
+    preset: raw.preset ?? 'balanced',
     legalRisk: raw.legalRisk ?? 0,
     pendingBirths: Array.isArray(raw.pendingBirths) ? raw.pendingBirths : [],
+    pendingEvent: raw.pendingEvent ?? null,
+    lastNightSummary: raw.lastNightSummary ?? null,
     conflicts: Array.isArray(raw.conflicts) ? raw.conflicts : [],
     complaints: Array.isArray(raw.complaints) ? raw.complaints : [],
     lawsuits: Array.isArray(raw.lawsuits) ? raw.lawsuits : [],
     cheatsEnabled: raw.cheatsEnabled ?? true,
     alpaca: { ...base.alpaca, ...(raw.alpaca ?? {}) },
+    supabase: { ...base.supabase, ...(raw.supabase ?? {}) },
     localPaths: { ...base.localPaths, ...(raw.localPaths ?? {}) },
     girls: Array.isArray(raw.girls) ? raw.girls.map(ensureGirlDefaults) : base.girls,
   };
@@ -198,7 +213,7 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
       return g;
     });
 
-    return {
+    const baseIntermediate: UnifiedGameState = {
       ...state,
       phase: nextPhase,
       girls,
@@ -209,6 +224,14 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
           ? 'La soirée commence : le Venus’s Club ouvre ses cabines !'
           : `Passage à la phase : ${nextPhase === 'afternoon' ? 'Après-midi' : 'Nuit'}.`,
       ),
+    };
+    const nextEvent =
+      nextPhase === 'evening' && !baseIntermediate.pendingEvent
+        ? maybeGenerateNarrativeEvent(baseIntermediate)
+        : baseIntermediate.pendingEvent;
+    return {
+      ...baseIntermediate,
+      pendingEvent: nextEvent,
     };
   }
 
@@ -293,7 +316,12 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
     };
   });
 
-  const netMoney = academyIncome + sponsorIncome + invIncome + backOfficeBonusMoney - crimeFees - ruleFees;
+  const presetMult = getPresetMultipliers(state.preset);
+  const netMoney = Math.round(
+    (academyIncome + sponsorIncome + invIncome + backOfficeBonusMoney) * presetMult.payoutMult -
+      crimeFees -
+      ruleFees,
+  );
 
   const preHealthState: UnifiedGameState = {
     ...state,
@@ -317,12 +345,30 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
   const promisesOutcome = processDailyPromises(socialOutcome.state);
   const finalState = promisesOutcome.state;
 
-  const healthPart = healthOutcome.dailyHealthCost > 0 ? `, Santé/Nurserie -${healthOutcome.dailyHealthCost}$` : '';
-  const extraNotices = [
+  const allNotices = [
     ...promisesOutcome.notices,
     ...socialOutcome.notices,
     ...healthOutcome.notices,
-  ]
+  ];
+  const nextEvent = !finalState.pendingEvent ? maybeGenerateNarrativeEvent(finalState) : finalState.pendingEvent;
+
+  const lastNightSummary = {
+    day: state.day,
+    netMoney,
+    academyIncome,
+    sponsorIncome,
+    investmentIncome: invIncome,
+    backOfficeBonus: backOfficeBonusMoney,
+    expenses: crimeFees + ruleFees,
+    healthCost: healthOutcome.dailyHealthCost,
+    activePregnancies: finalState.girls.filter((g) => g.health.isPregnant).length,
+    activeConflicts: finalState.conflicts.filter((c) => !c.resolved).length,
+    activeLawsuits: finalState.lawsuits.filter((l) => l.status === 'active').length,
+    notices: allNotices.slice(0, 6),
+  };
+
+  const healthPart = healthOutcome.dailyHealthCost > 0 ? `, Santé/Nurserie -${healthOutcome.dailyHealthCost}$` : '';
+  const extraNotices = allNotices
     .slice(0, 4)
     .map((msg, i) => ({
       id: `daily-${Date.now()}-${i}`,
@@ -333,6 +379,8 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
 
   return {
     ...finalState,
+    pendingEvent: nextEvent,
+    lastNightSummary,
     notifications: [
       ...extraNotices,
       ...addNotification(
