@@ -4,9 +4,22 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# Chemins par défaut sur Linux Mint pour lire tes vidéos locales sans les copier
-export CORRUPTED_SCHOOL_DIR="${CORRUPTED_SCHOOL_DIR:-$HOME/Téléchargements/CorruptedSchool/game}"
-export CLUB_LIBERTE_DIR="${CLUB_LIBERTE_DIR:-$HOME/Téléchargements/Club-liberté}"
+# Auto-détection des dossiers locaux sur Linux Mint (~/Games ou ~/Téléchargements)
+if [ -z "${CORRUPTED_SCHOOL_DIR:-}" ]; then
+  if [ -d "$HOME/Games/CorruptedSchool/game" ]; then
+    export CORRUPTED_SCHOOL_DIR="$HOME/Games/CorruptedSchool/game"
+  else
+    export CORRUPTED_SCHOOL_DIR="$HOME/Téléchargements/CorruptedSchool/game"
+  fi
+fi
+
+if [ -z "${CLUB_LIBERTE_DIR:-}" ]; then
+  if [ -d "$HOME/Téléchargements/Club-liberté" ]; then
+    export CLUB_LIBERTE_DIR="$HOME/Téléchargements/Club-liberté"
+  else
+    export CLUB_LIBERTE_DIR="$HOME/Games/Club-liberté"
+  fi
+fi
 
 if ! command -v node >/dev/null 2>&1; then
   echo "Node.js n'est pas installé. Installe-le avec : sudo apt update && sudo apt install -y nodejs npm"

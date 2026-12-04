@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { CITY_LOCATIONS } from '../../data/academyCatalog';
+import { advancePhaseOrDay } from '../../engine/gameStore';
 import {
   computeClubRecruitmentCost,
   computeClubStatsFromAcademy,
@@ -30,18 +31,19 @@ interface Props {
   onSelectStudentForExam: (girlId: string) => void;
 }
 
-// Emplacements bien répartis et visibles sur city_map.webp avec vrais pins interactifs
+// Vraies icônes illustrées de Corrupted Academy sur city_map.webp
 const MAP_PINS: Record<
   string,
-  { left: string; top: string; color: string; Icon: React.FC<{ className?: string }> }
+  { left: string; top: string; img: string; color: string; Icon: React.FC<{ className?: string }> }
 > = {
-  beach: { left: '12%', top: '22%', color: 'bg-amber-500 border-amber-200', Icon: Umbrella },
-  pier: { left: '10%', top: '44%', color: 'bg-cyan-500 border-cyan-200', Icon: Anchor },
-  park: { left: '26%', top: '69%', color: 'bg-emerald-500 border-emerald-200', Icon: Trees },
-  mall: { left: '44%', top: '34%', color: 'bg-fuchsia-500 border-fuchsia-200', Icon: ShoppingBag },
-  bar: { left: '54%', top: '53%', color: 'bg-purple-600 border-purple-200', Icon: Wine },
-  shoot_studio: { left: '68%', top: '12%', color: 'bg-pink-500 border-pink-200', Icon: Camera },
-  academy: { left: '84%', top: '48%', color: 'bg-sky-500 border-sky-200', Icon: GraduationCap },
+  home: { left: '75%', top: '31%', img: '/assets/academy/icons/map_home.webp', color: 'bg-indigo-500 border-indigo-200', Icon: Building2 },
+  beach: { left: '12%', top: '23%', img: '/assets/academy/icons/map_beach.webp', color: 'bg-amber-500 border-amber-200', Icon: Umbrella },
+  pier: { left: '10%', top: '45%', img: '/assets/academy/icons/map_pier.webp', color: 'bg-cyan-500 border-cyan-200', Icon: Anchor },
+  park: { left: '26%', top: '69%', img: '/assets/academy/icons/map_park.webp', color: 'bg-emerald-500 border-emerald-200', Icon: Trees },
+  mall: { left: '44%', top: '35%', img: '/assets/academy/icons/map_mall.webp', color: 'bg-fuchsia-500 border-fuchsia-200', Icon: ShoppingBag },
+  bar: { left: '54%', top: '54%', img: '/assets/academy/icons/map_sponsor_bar.webp', color: 'bg-purple-600 border-purple-200', Icon: Wine },
+  shoot_studio: { left: '68%', top: '14%', img: '/assets/academy/icons/map_shoot_studio.webp', color: 'bg-pink-500 border-pink-200', Icon: Camera },
+  academy: { left: '84%', top: '46%', img: '/assets/academy/icons/map_academy.webp', color: 'bg-sky-500 border-sky-200', Icon: GraduationCap },
 };
 
 export const CityMapView: React.FC<Props> = ({
@@ -65,7 +67,7 @@ export const CityMapView: React.FC<Props> = ({
     const loc = CITY_LOCATIONS.find((l) => l.id === locId) ?? CITY_LOCATIONS[0];
     setEncounter(null);
 
-    if (locId === 'academy' || locId === 'shoot_studio') {
+    if (locId === 'academy' || locId === 'shoot_studio' || locId === 'home') {
       return;
     }
 
@@ -261,15 +263,12 @@ export const CityMapView: React.FC<Props> = ({
             className="h-full w-full object-cover select-none"
           />
 
-          {/* Vrais marqueurs d'icônes lumineux et cliquables sur la carte */}
-          {CITY_LOCATIONS.map((loc) => {
-            const pin = MAP_PINS[loc.id] ?? {
-              left: `${loc.x}%`,
-              top: `${loc.y}%`,
-              color: 'bg-sky-500 border-white',
-              Icon: MapPin,
-            };
-            const PinIcon = pin.Icon;
+          {/* Vraies icônes illustrées de Corrupted Academy cliquables sur la carte */}
+          {[
+            { id: 'home', name: 'Maison (Chambre)', description: 'Dormir jusqu’au lendemain matin et récupérer votre énergie.' },
+            ...CITY_LOCATIONS,
+          ].map((loc) => {
+            const pin = MAP_PINS[loc.id];
             return (
               <button
                 key={loc.id}
@@ -277,15 +276,15 @@ export const CityMapView: React.FC<Props> = ({
                 onMouseEnter={() => setHoveredName(`${loc.name} — ${loc.description}`)}
                 onMouseLeave={() => setHoveredName('')}
                 onClick={() => handleExploreLocation(loc.id)}
-                style={{ left: pin.left, top: pin.top }}
-                className="group absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:scale-115 focus:outline-none"
+                style={{ left: pin?.left ?? '50%', top: pin?.top ?? '50%' }}
+                className="group absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:scale-110 focus:outline-none"
               >
-                <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-white shadow-[0_0_22px_rgba(0,0,0,0.9)] ring-4 ring-black/40 transition group-hover:ring-white/60 ${pin.color}`}
-                >
-                  <PinIcon className="h-6 w-6 drop-shadow" />
-                </div>
-                <span className="mt-1.5 whitespace-nowrap rounded-full border border-white/30 bg-black/90 px-3 py-0.5 text-xs font-black text-white shadow-xl group-hover:border-sky-300 group-hover:text-sky-200">
+                <img
+                  src={pin?.img ?? '/assets/academy/icons/map_academy.webp'}
+                  alt={loc.name}
+                  className="h-16 w-16 object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.95)] transition group-hover:brightness-115 md:h-20 md:w-20"
+                />
+                <span className="mt-1 whitespace-nowrap rounded-full border border-white/30 bg-black/90 px-3 py-0.5 text-xs font-black text-white shadow-xl group-hover:border-sky-300 group-hover:text-sky-200">
                   {loc.name}
                 </span>
               </button>
@@ -314,7 +313,10 @@ export const CityMapView: React.FC<Props> = ({
 
         {/* Barre rapide des lieux en haut de la carte */}
         <div className="fixed left-1/2 top-14 z-20 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 py-1.5 backdrop-blur-md shadow-xl">
-          {CITY_LOCATIONS.map((loc) => {
+          {[
+            { id: 'home', name: 'Maison' },
+            ...CITY_LOCATIONS,
+          ].map((loc) => {
             const pin = MAP_PINS[loc.id];
             const PinIcon = pin?.Icon ?? MapPin;
             return (
@@ -434,6 +436,56 @@ export const CityMapView: React.FC<Props> = ({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCÈNE MAISON / CHAMBRE */}
+      {!encounter && selectedLocId === 'home' && (
+        <div className="fixed inset-0 top-12 z-30 flex items-end justify-center bg-black/80 p-6">
+          <img
+            src="/assets/academy/bg/bedroom.webp"
+            alt="Chambre"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="relative z-10 vn-textbox w-full max-w-3xl rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="vn-namebox rounded-xl px-4 py-1 text-sm font-black text-white">
+                Maison — Chambre
+              </div>
+              <button
+                onClick={() => setSelectedLocId(null)}
+                className="rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-200">
+              Tu es dans ta chambre (Jour {state.day}). Tu peux dormir pour passer au lendemain matin, reposer les filles et encaisser tes revenus.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={() => {
+                  onUpdateState((prev) => {
+                    let s = prev;
+                    const guard = s.phase === 'morning' ? 4 : s.phase === 'afternoon' ? 3 : s.phase === 'evening' ? 2 : 1;
+                    for (let i = 0; i < guard; i++) s = advancePhaseOrDay(s);
+                    return s;
+                  });
+                  setStatusLog('Une bonne nuit de sommeil ! Nouveau jour commencé.');
+                  setSelectedLocId(null);
+                }}
+                className="rounded-xl bg-indigo-500 px-5 py-2.5 text-xs font-black text-white hover:bg-indigo-400"
+              >
+                Dormir jusqu’au lendemain matin
+              </button>
+              <button
+                onClick={() => onNavigate('academy_office')}
+                className="rounded-xl bg-sky-500/20 border border-sky-400/40 px-4 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/35"
+              >
+                Aller au Bureau / PTA
+              </button>
             </div>
           </div>
         </div>
