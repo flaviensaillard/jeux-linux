@@ -1,16 +1,30 @@
 define narrator = Character(None)
-define gspeaker = Character("[_speaker_name]", color="#fb7185")
-define nicole = Character("Nicole Aniston", color="#f472b6")
+define gspeaker = Character("[_speaker_name]", color="#ffffff")
+define nicole = Character("Nicole Aniston", color="#ffffff")
 
 default _speaker_name = "Élève"
 default _current_girl = None
 
+transform vn_bg_pos:
+    xalign 0.5
+    yalign 0.5
+    xysize (1920, 1080)
+    fit "cover"
+
+transform vn_girl_pos:
+    xalign 0.5
+    ypos 800
+    yanchor 1.0
+    ysize 760
+    fit "contain"
+
 label start:
-    scene expression "academy/bg/city_map.webp" with dissolve
-    show expression "club/girls/nicole_aniston/portrait.webp" at right with dissolve
+    scene black
+    show expression "academy/bg/city_map.webp" as bg at vn_bg_pos
+    show expression "club/girls/nicole_aniston/portrait.webp" as char at vn_girl_pos with dissolve
     nicole "Bienvenue dans la version Ren'Py unifiée de Corrupted Academy & Venus's Club !"
-    nicole "Tes GirlPacks, les stats croisées, les cabines, l'infirmerie et même ton Ollama local fonctionnent directement ici."
-    hide expression "club/girls/nicole_aniston/portrait.webp" with dissolve
+    nicole "Tes GirlPacks, les stats croisées, les cours en classe, les cabines, l'infirmerie et ton Ollama local fonctionnent directement ici."
+    hide char with dissolve
     jump hub_loop
 
 label hub_loop:
@@ -29,8 +43,9 @@ label vn_explore_location:
     $ _street_g = generate_street_girl(_loc)
     $ _speaker_name = _street_g["fullName"]
     $ _pimg = get_girl_portrait(_street_g, "academy")
-    scene expression _loc["bg"] with dissolve
-    show expression _pimg at center with dissolve
+    scene black
+    show expression _loc["bg"] as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
 
     narrator "Tu croises [_street_g['fullName']] près de [_loc['name']]."
     gspeaker "Salut ! On se connaît ? Vous travaillez dans le coin ?"
@@ -57,14 +72,15 @@ label vn_explore_location:
             $ girls.append(_street_g)
             gspeaker "À bientôt peut-être !"
 
-    hide expression _pimg with dissolve
+    hide char with dissolve
     jump hub_loop
 
 label vn_studio_shoot:
     $ _g = next((x for x in girls if x["id"] == selected_girl_id), girls[0])
     $ _pimg = get_girl_portrait_stage(_g, "bikini")
-    scene expression "academy/bg/shoot_studio.webp" with dissolve
-    show expression _pimg at center with dissolve
+    scene black
+    show expression "academy/bg/shoot_studio.webp" as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
     narrator "Séance photo au Studio Prestige avec [_g['fullName']]."
     $ _g["naturism"] = min(100, _g["naturism"] + 8)
     $ _g["openness"] = min(100, _g["openness"] + 6)
@@ -72,7 +88,7 @@ label vn_studio_shoot:
     $ reputation += 3
     $ _speaker_name = _g["fullName"]
     gspeaker "Merci pour la séance ! Ces photos vont faire un carton."
-    hide expression _pimg with dissolve
+    hide char with dissolve
     call screen academy_office_screen
     jump hub_loop
 
@@ -84,10 +100,11 @@ label vn_exam_scene:
     while True:
         $ _pimg = get_girl_portrait_stage(_g, _stage_key)
         $ _vids = find_local_videos(_g, "academy")
-        scene expression "academy/bg/classroom.webp" with dissolve
-        show expression _pimg at center with dissolve
+        scene black
+        show expression "academy/bg/classroom.webp" as bg at vn_bg_pos
+        show expression _pimg as char at vn_girl_pos with dissolve
 
-        narrator "Examen privé avec [_g['fullName']] — Notes : [_g['grades']]/100 | Corruption : [_g['corruption']]/100 | Affection : [_g['affection']]/100 | Obéissance : [_g['obedience']]/100"
+        narrator "Salle de Classe avec [_g['fullName']] — Notes : [_g['grades']]/100 | Corruption : [_g['corruption']]/100 | Affection : [_g['affection']]/100 | Obéissance : [_g['obedience']]/100"
 
         menu:
             "💬 Cours individuel (+Notes, +Affection)":
@@ -106,7 +123,7 @@ label vn_exam_scene:
                 $ _g["grades"] = min(100, _g["grades"] + 6)
                 $ _g["examsTaken"] += 1
                 gspeaker "Bien sûr, je ferai exactement ce que vous demandez."
-            "👗 Changer la tenue de l'examen ([_stage_key])":
+            "👗 Changer la tenue du cours ([_stage_key])":
                 menu:
                     "Tenue normale":
                         $ _stage_key = "clothed"
@@ -123,8 +140,12 @@ label vn_exam_scene:
                 $ renpy.movie_cutscene(_vpath)
             "🎓 Décerner son diplôme maintenant" if is_eligible_graduation(_g):
                 jump vn_graduate_now
+            "← Changer d'élève en Classe":
+                hide char with dissolve
+                call screen classroom_picker_screen
+                jump hub_loop
             "← Retour au Bureau":
-                hide expression _pimg with dissolve
+                hide char with dissolve
                 call screen academy_office_screen
                 jump hub_loop
 
@@ -132,7 +153,8 @@ label vn_exam_scene:
 
 label vn_graduation_list:
     $ _elig = [x for x in girls if is_eligible_graduation(x)]
-    scene expression "academy/bg/graduation.webp" with dissolve
+    scene black
+    show expression "academy/bg/graduation.webp" as bg at vn_bg_pos
     if len(_elig) == 0:
         narrator "Aucune élève n'est encore éligible au diplôme (il faut : Notes >= 55/100, Corruption >= 35/100 et 2+ examens)."
         call screen academy_office_screen
@@ -144,8 +166,9 @@ label vn_graduate_now:
     $ _g = next((x for x in girls if x["id"] == selected_girl_id), girls[0])
     $ _speaker_name = _g["fullName"]
     $ _pimg = get_girl_portrait(_g, "academy")
-    scene expression "academy/bg/graduation.webp" with dissolve
-    show expression _pimg at center with dissolve
+    scene black
+    show expression "academy/bg/graduation.webp" as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
 
     narrator "Cérémonie de remise des diplômes pour [_g['fullName']] !"
     gspeaker "Je suis prête pour la suite... Le Venus's Club m'attire beaucoup !"
@@ -154,12 +177,12 @@ label vn_graduate_now:
         "L'envoyer directement dans l'équipe active du Venus's Club":
             $ graduate_girl_to(_g, "club")
             narrator "[_g['fullName']] rejoint directement les cabines du Venus's Club avec ses stats converties !"
-            hide expression _pimg with dissolve
+            hide char with dissolve
             call screen club_hub_screen
         "La placer dans le vivier des Diplômées (recrutable avec rabais)":
             $ graduate_girl_to(_g, "alumni")
             narrator "[_g['fullName']] attend maintenant dans le Recrutement du Club avec un gros rabais Alumni."
-            hide expression _pimg with dissolve
+            hide char with dissolve
             call screen academy_office_screen
 
     jump hub_loop
@@ -173,19 +196,8 @@ label vn_booth_clip:
     jump hub_loop
 
 label vn_ai_chat_pick:
-    scene expression "academy/bg/bedroom.webp" with dissolve
-    menu:
-        "Parler avec Elsa Jean":
-            $ selected_girl_id = "elsa_jean"
-        "Parler avec Nicole Aniston (Club)":
-            $ selected_girl_id = "nicole_aniston" if any(x["id"] == "nicole_aniston" for x in girls) else girls[0]["id"]
-        "Parler avec Alexa Flexy":
-            $ selected_girl_id = "alexa_flexy" if any(x["id"] == "alexa_flexy" for x in girls) else girls[0]["id"]
-        "Parler avec Piper Perri":
-            $ selected_girl_id = "piper_perri" if any(x["id"] == "piper_perri" for x in girls) else girls[0]["id"]
-        "← Retour":
-            jump hub_loop
-    jump vn_ai_chat
+    call screen ai_chat_picker_screen
+    jump hub_loop
 
 label vn_ai_chat:
     $ _g = next((x for x in girls if x["id"] == selected_girl_id), girls[0])
@@ -193,14 +205,15 @@ label vn_ai_chat:
     $ _pimg = get_girl_portrait(_g, "auto")
     $ _bg = "club/bg/office.webp" if _g["stage"] == "club" else "academy/bg/bedroom.webp"
 
-    scene expression _bg with dissolve
-    show expression _pimg at center with dissolve
+    scene black
+    show expression _bg as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
     gspeaker "Tu voulais me voir en privé ? De quoi veux-tu parler ?"
 
     while True:
-        $ _msg = renpy.input("Écris librement à %s (laisse vide pour quitter) :" % _g["firstName"], length=220).strip()
+        $ _msg = renpy.input("Écris librement à %s (laisse vide + Entrée pour quitter) :" % _g["firstName"], length=220).strip()
         if not _msg:
-            hide expression _pimg with dissolve
+            hide char with dissolve
             jump hub_loop
         $ _reply = ask_ollama_girl(_g, _msg)
         gspeaker "[_reply]"
@@ -211,8 +224,9 @@ label vn_birth_choice:
     $ _bgirl = next((x for x in girls if x["id"] == pending_birth_girl_id), girls[0])
     $ _speaker_name = _bgirl["fullName"]
     $ _pimg = get_girl_portrait(_bgirl, "auto")
-    scene expression "academy/bg/bedroom.webp" with dissolve
-    show expression _pimg at center with dissolve
+    scene black
+    show expression "academy/bg/bedroom.webp" as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
 
     narrator "[_bgirl['fullName']] vient d'accoucher ! Elle est en congé post-partum (2 jours) et passe en mode Lactation."
     gspeaker "Comment veux-tu qu'on organise la garde du bébé ?"
@@ -230,5 +244,5 @@ label vn_birth_choice:
             $ _bgirl["lifeEvents"].append("Adoption VIP organisée")
 
     $ pending_birth_girl_id = None
-    hide expression _pimg with dissolve
+    hide char with dissolve
     jump hub_loop

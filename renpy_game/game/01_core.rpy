@@ -54,22 +54,24 @@ init -1 python:
                     continue
                 try:
                     with open(fjson, "r", encoding="utf-8") as fh:
-                        data = json.load(fh)
+                        raw = json.load(fh)
+                    data = raw.get("girl") or raw
                     portraits = {}
                     for k, v in (data.get("portraits") or {}).items():
                         portraits[k] = _normalize_asset_path(v)
                     acad = data.get("academy") or {}
                     club = data.get("club") or {}
                     phys = data.get("physical") or {}
+                    mem = data.get("memory") or {}
                     girls.append({
                         "id": data.get("id", folder),
-                        "firstName": data.get("firstName", folder),
+                        "firstName": data.get("firstName", folder.split("_")[0].title()),
                         "fullName": data.get("fullName", folder.replace("_", " ").title()),
                         "stage": data.get("stage", "academy"),
                         "age": phys.get("age", 20),
                         "height": phys.get("height", 168),
                         "origin": data.get("origin", "unified"),
-                        "personality": data.get("personality", "Ambitieuse et curieuse"),
+                        "personality": data.get("bio") or mem.get("personalityPrompt") or "Ambitieuse et curieuse",
                         "portraits": portraits,
                         # Stats Académie
                         "grades": int(acad.get("grades", 60)),
@@ -78,7 +80,7 @@ init -1 python:
                         "obedience": int(acad.get("obedience", 20)),
                         "fear": int(acad.get("fear", 5)),
                         "naturism": int(acad.get("naturism", 10)),
-                        "examsTaken": int(acad.get("examsTaken", 0)),
+                        "examsTaken": int(acad.get("examsCompleted", acad.get("examsTaken", 0))),
                         "graduated": bool(acad.get("graduatedDay")),
                         # Stats Club
                         "openness": int(club.get("openness", 20)),
@@ -101,6 +103,29 @@ init -1 python:
                     })
                 except Exception:
                     pass
+
+        if not any(x["id"] == "nicole_aniston" for x in girls):
+            girls.append({
+                "id": "nicole_aniston",
+                "firstName": "Nicole",
+                "fullName": "Nicole Aniston",
+                "stage": "club",
+                "age": 26,
+                "height": 168,
+                "origin": "club",
+                "personality": "Assistante de direction du Venus's Club : organisée, complice et redoutable en affaires.",
+                "portraits": {
+                    "portrait": "club/girls/nicole_aniston/portrait.webp",
+                    "portrait25": "club/girls/nicole_aniston/portrait25.webp",
+                    "portrait75": "club/girls/nicole_aniston/portrait75.webp",
+                    "portrait100": "club/girls/nicole_aniston/portrait100.webp",
+                },
+                "grades": 95, "corruption": 70, "affection": 65, "obedience": 55, "fear": 0, "naturism": 60,
+                "examsTaken": 5, "graduated": True,
+                "openness": 75, "energy": 100, "stamina": 95, "specialty": "vip", "alumniDiscount": False,
+                "contraception": "pill", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
+                "chatHistory": [], "lifeEvents": [], "promises": [],
+            })
 
         if not girls:
             girls.append({
@@ -125,29 +150,33 @@ init -1 python:
         p = g.get("portraits") or {}
         if mode == "club" or (mode == "auto" and g.get("stage") == "club"):
             op = g.get("openness", 0)
-            if op >= 85 and p.get("portrait100"):
-                return p["portrait100"]
-            if op >= 65 and p.get("portrait75"):
-                return p["portrait75"]
-            if op >= 40 and p.get("portrait50"):
-                return p["portrait50"]
-            if op >= 20 and p.get("portrait25"):
-                return p["portrait25"]
-            for k in ("portrait", "clothed", "bikini"):
+            tiers = []
+            if op >= 85:
+                tiers.append("portrait100")
+            if op >= 65:
+                tiers.append("portrait75")
+            if op >= 40:
+                tiers.append("portrait50")
+            if op >= 20:
+                tiers.append("portrait25")
+            tiers.extend(["portrait", "clothed", "bikini", "underwear"])
+            for k in tiers:
                 if p.get(k) and renpy.loadable(p[k]):
                     return p[k]
         cor = g.get("corruption", 0)
         nat = g.get("naturism", 0)
         lvl = max(cor, nat)
-        if lvl >= 80 and p.get("bare") and renpy.loadable(p["bare"]):
-            return p["bare"]
-        if lvl >= 60 and p.get("topless") and renpy.loadable(p["topless"]):
-            return p["topless"]
-        if lvl >= 40 and p.get("underwear") and renpy.loadable(p["underwear"]):
-            return p["underwear"]
-        if lvl >= 20 and p.get("bikini") and renpy.loadable(p["bikini"]):
-            return p["bikini"]
-        for k in ("clothed", "portrait", "bikini", "underwear", "topless", "bare"):
+        acad_tiers = []
+        if lvl >= 80:
+            acad_tiers.append("bare")
+        if lvl >= 60:
+            acad_tiers.append("topless")
+        if lvl >= 40:
+            acad_tiers.append("underwear")
+        if lvl >= 20:
+            acad_tiers.append("bikini")
+        acad_tiers.extend(["clothed", "portrait", "bikini", "underwear", "topless", "bare"])
+        for k in acad_tiers:
             if p.get(k) and renpy.loadable(p[k]):
                 return p[k]
         return "club/ui/client_01.webp"

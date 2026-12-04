@@ -21,18 +21,18 @@ define gui.label_text_size = 30
 define gui.notify_text_size = 24
 define gui.title_text_size = 64
 
-define gui.textbox_height = 260
+define gui.textbox_height = 228
 define gui.textbox_yalign = 1.0
-define gui.name_xpos = 340
+define gui.name_xpos = 260
 define gui.name_ypos = 12
 define gui.name_xalign = 0.0
-define gui.dialogue_xpos = 360
-define gui.dialogue_ypos = 72
-define gui.dialogue_width = 1200
+define gui.dialogue_xpos = 280
+define gui.dialogue_ypos = 62
+define gui.dialogue_width = 1360
 define gui.dialogue_text_xalign = 0.0
 
 define gui.choice_button_width = 960
-define gui.choice_button_text_size = 28
+define gui.choice_button_text_size = 26
 
 style default:
     font "DejaVuSans.ttf"
@@ -63,48 +63,48 @@ style game_pill is button:
 
 style say_window is default:
     xalign 0.5
-    xfill True
-    yalign 1.0
+    xsize 1840
+    ypos 804
     ysize gui.textbox_height
-    background Image("academy/gui/textbox.png")
+    background Frame(Solid("#070b14eb"), 0, 0)
 
 style say_namebox is default:
     xpos gui.name_xpos
     ypos gui.name_ypos
     xpadding 24
-    ypadding 8
-    background Frame(Solid("#0f172af0"), 0, 0)
+    ypadding 6
+    background Frame(Solid("#be123cf0"), 0, 0)
 
 style say_label is default:
-    color "#fb7185"
-    size gui.name_text_size
+    color "#ffffff"
+    size 30
     bold True
 
 style say_dialogue is default:
     xpos gui.dialogue_xpos
     ypos gui.dialogue_ypos
     xsize gui.dialogue_width
-    color "#ffffff"
-    size gui.text_size
+    color "#f8fafc"
+    size 26
     outlines [(2, "#000000", 0, 0)]
 
 style choice_vbox is vbox:
     xalign 0.5
-    ypos 360
+    ypos 380
     yanchor 0.5
-    spacing 16
+    spacing 12
 
 style choice_button is button:
-    xsize 980
-    ysize 72
-    background Frame("academy/gui/choice_button.png", 20, 10)
-    hover_background Frame(Solid("#e11d48e8"), 0, 0)
-    padding (32, 12)
+    xsize 960
+    ysize 64
+    background Solid("#090d16ea")
+    hover_background Solid("#e11d48f0")
+    padding (28, 10)
 
 style choice_button_text is button_text:
     xalign 0.5
     yalign 0.5
-    size 28
+    size 25
     color "#ffffff"
 
 ## Écrans standards Ren'Py (say, choice, input, quick_menu, save/load, main_menu)
@@ -129,31 +129,39 @@ screen choice(items):
 screen input(prompt):
     style_prefix "input"
     window:
-        background Solid("#090d16f2")
+        background Solid("#070b14f2")
         xalign 0.5
-        yalign 0.72
+        ypos 680
+        yanchor 0.5
         xsize 1280
-        ysize 280
-        padding (36, 28)
+        ysize 200
+        padding (32, 22)
         vbox:
-            spacing 20
-            text prompt size 28 color "#f8fafc"
-            input id "input" size 30 color "#38bdf8"
-            text "Appuie sur Entrée pour envoyer" size 20 color "#94a3b8"
+            spacing 14
+            text prompt size 25 color "#f8fafc"
+            input id "input" size 28 color "#38bdf8"
+            text "Appuie sur Entrée pour envoyer (ou laisse vide + Entrée pour quitter)" size 18 color "#94a3b8"
 
 screen quick_menu():
     zorder 100
     if quick_menu:
-        hbox:
-            xalign 0.5
-            yalign 0.99
-            spacing 10
-            textbutton _("Historique") action ShowMenu('history') text_size 18
-            textbutton _("Sauter") action Skip() text_size 18
-            textbutton _("Auto") action Preference("auto-forward", "toggle") text_size 18
-            textbutton _("Sauver") action ShowMenu('save') text_size 18
-            textbutton _("Charger") action ShowMenu('load') text_size 18
-            textbutton _("Options") action ShowMenu('preferences') text_size 18
+        frame:
+            xfill True
+            ysize 44
+            yalign 1.0
+            background Solid("#04070ee8")
+            padding (10, 4)
+            hbox:
+                xalign 0.5
+                yalign 0.5
+                spacing 12
+                textbutton _("Historique") action ShowMenu('history') text_size 18
+                textbutton _("Sauter") action Skip() text_size 18
+                textbutton _("Auto") action Preference("auto-forward", "toggle") text_size 18
+                textbutton _("Sauver") action ShowMenu('save') text_size 18
+                textbutton _("Charger") action ShowMenu('load') text_size 18
+                textbutton _("Options") action ShowMenu('preferences') text_size 18
+                textbutton _("🗺 Carte") action Jump("hub_loop") text_size 18
 
 init python:
     config.overlay_screens.append("quick_menu")
@@ -192,8 +200,8 @@ screen main_menu():
     tag menu
     add Solid("#05070e")
     hbox:
-        add "academy/gui/main_menu.webp" xsize 960 ysize 1080
-        add "club/bg/main_club.webp" xsize 960 ysize 1080
+        add "academy/gui/main_menu.webp" xsize 960 ysize 1080 fit "cover"
+        add "club/bg/main_club.webp" xsize 960 ysize 1080 fit "cover"
     add Solid("#00000088")
 
     ## Portrait vedette à droite
@@ -223,7 +231,8 @@ screen main_menu():
 
 screen game_menu(title):
     tag menu
-    add "academy/gui/game_menu.webp"
+    add Solid("#05070e")
+    add "academy/gui/game_menu.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ecc")
     frame:
         xpos 60

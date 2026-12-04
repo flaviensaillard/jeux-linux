@@ -21,20 +21,22 @@ screen player_hud(active_tab="map"):
                 xalign 1.0
                 spacing 8
                 yalign 0.5
-                textbutton "🗺 Carte" action Show("city_map_screen") style ("game_pill" if active_tab != "map" else "button") text_size 19
-                textbutton "🎓 Académie" action Show("academy_office_screen") style ("game_pill" if active_tab != "academy" else "button") text_size 19
-                textbutton "🥂 Club" action Show("club_hub_screen") style ("game_pill" if active_tab != "club" else "button") text_size 19
-                textbutton "🔥 Cabines" action Show("club_booths_screen") style ("game_pill" if active_tab != "booths" else "button") text_size 19
-                textbutton "🏥 Santé" action Show("health_clinic_screen") style ("game_pill" if active_tab != "health" else "button") text_size 19
-                textbutton "⚖ Litiges" action Show("social_legal_screen") style ("game_pill" if active_tab != "legal" else "button") text_size 19
-                textbutton "💬 Parler" action Jump("vn_ai_chat_pick") style "game_pill" text_size 19
-                textbutton "⏭ Phase" action [Function(advance_phase_step), If(pending_birth_girl_id, true=Jump("vn_birth_choice"))] style "game_pill" text_size 19
-                textbutton "⚡ Cheat" action Show("cheat_console_screen") style "game_pill" text_size 19
+                textbutton "🗺 Carte" action Show("city_map_screen") style ("game_pill" if active_tab != "map" else "button") text_size 18
+                textbutton "🎓 Bureau" action Show("academy_office_screen") style ("game_pill" if active_tab != "academy" else "button") text_size 18
+                textbutton "🏫 Classe" action Show("classroom_picker_screen") style ("game_pill" if active_tab != "classroom" else "button") text_size 18
+                textbutton "🥂 Club" action Show("club_hub_screen") style ("game_pill" if active_tab != "club" else "button") text_size 18
+                textbutton "🔥 Cabines" action Show("club_booths_screen") style ("game_pill" if active_tab != "booths" else "button") text_size 18
+                textbutton "🏥 Santé" action Show("health_clinic_screen") style ("game_pill" if active_tab != "health" else "button") text_size 18
+                textbutton "⚖ Litiges" action Show("social_legal_screen") style ("game_pill" if active_tab != "legal" else "button") text_size 18
+                textbutton "💬 Parler" action Show("ai_chat_picker_screen") style ("game_pill" if active_tab != "chat" else "button") text_size 18
+                textbutton "⏭ Phase" action [Function(advance_phase_step), If(pending_birth_girl_id, true=Jump("vn_birth_choice"))] style "game_pill" text_size 18
+                textbutton "⚡ Cheat" action Show("cheat_console_screen") style "game_pill" text_size 18
 
 ## 1. CARTE DE LA VILLE INTERACTIVE (avec vraies icônes visibles)
 screen city_map_screen():
     tag game_screen
-    add "academy/bg/city_map.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "academy/bg/city_map.webp" xsize 1920 ysize 1080 fit "cover"
     use player_hud("map")
 
     ## Boutons icônes visibles et cliquables sur la carte
@@ -59,6 +61,19 @@ screen city_map_screen():
                     ysize 18
                     padding (0, 0)
                 text loc["name"] size 22 bold True color "#ffffff"
+
+    ## Entrée directe Salle de Classe sur la carte
+    button:
+        xpos 1610
+        ypos 650
+        xanchor 0.5
+        yanchor 0.5
+        background Solid("#0369a1e8")
+        hover_background Solid("#0284c7f5")
+        padding (18, 10)
+        hovered SetVariable("hovered_tip", "Salle de Classe — Faire cours et passer les examens privés.")
+        action Show("classroom_picker_screen")
+        text "🏫 Salle de Classe (Cours)" size 20 bold True color "#ffffff"
 
     ## Entrée directe Venus's Club sur la carte
     button:
@@ -89,7 +104,8 @@ screen city_map_screen():
 ## 2. BUREAU DU PRINCIPAL (CORRUPTED ACADEMY)
 screen academy_office_screen():
     tag game_screen
-    add "academy/bg/office.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "academy/bg/office.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05081199")
     use player_hud("academy")
 
@@ -106,6 +122,14 @@ screen academy_office_screen():
             text "BUREAU DU PRINCIPAL" size 24 bold True color "#38bdf8"
             text "Sélectionne une élève à droite pour un Examen VN ou une Cérémonie." size 18 color "#cbd5e1"
             null height 8
+
+            button:
+                xfill True
+                action Show("classroom_picker_screen")
+                hbox:
+                    spacing 12
+                    add "academy/icons/pc_class_assignment.webp" xsize 48 ysize 48
+                    text "Aller en Classe (Cours)" yalign 0.5 size 20 bold True
 
             button:
                 xfill True
@@ -185,7 +209,8 @@ screen academy_office_screen():
 ## 3. HALL DU VENUS'S CLUB
 screen club_hub_screen():
     tag game_screen
-    add "club/bg/main_club.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "club/bg/main_club.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#07050eb0")
     ## Nicole Aniston en grand à droite
     add "club/girls/nicole_aniston/portrait.webp":
@@ -293,7 +318,8 @@ screen club_hub_screen():
 ## 4. CABINES DU VENUS'S CLUB
 screen club_booths_screen():
     tag game_screen
-    add "club/bg/booth_area.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "club/bg/booth_area.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ecc")
     use player_hud("booths")
 
@@ -396,7 +422,8 @@ screen club_booths_screen():
 ## 5. RECRUTEMENT & VIVIER DIPLÔMÉES
 screen club_recruitment_screen():
     tag game_screen
-    add "club/bg/powerbroker.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "club/bg/powerbroker.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ecc")
     use player_hud("club")
 
@@ -445,7 +472,8 @@ screen club_recruitment_screen():
 ## 6. POLITIQUES DU CLUB
 screen club_policies_screen():
     tag game_screen
-    add "club/bg/office.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "club/bg/office.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ecc")
     use player_hud("club")
 
@@ -482,7 +510,8 @@ screen club_policies_screen():
 ## 7. INFIRMERIE, CONTRACEPTION, GROSSESSES & CONGÉS
 screen health_clinic_screen():
     tag game_screen
-    add "academy/bg/office.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "academy/bg/office.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ed6")
     use player_hud("health")
 
@@ -537,7 +566,8 @@ screen health_clinic_screen():
 ## 8. CONFLITS & LITIGES JURIDIQUES
 screen social_legal_screen():
     tag game_screen
-    add "club/bg/crime_office.webp" xsize 1920 ysize 1080
+    add Solid("#050811")
+    add "club/bg/crime_office.webp" xsize 1920 ysize 1080 fit "cover"
     add Solid("#05070ed6")
     use player_hud("legal")
 
@@ -595,3 +625,91 @@ screen cheat_console_screen():
                 textbutton "Débloquer toutes Politiques" action Function(lambda: [unlocked_policies.append(p["id"]) for p in CLUB_POLICIES_LIST if p["id"] not in unlocked_policies]) xfill True
                 textbutton "6 Cabines Max" action [SetVariable("booth_count", 6), SetVariable("booths", spawn_booth_clients(6))] xfill True
                 textbutton "Soigner toutes MST" action Function(lambda: [g.update({"sti": False}) for g in girls]) xfill True
+
+## 10. SALLE DE CLASSE : CHOIX DE L'ÉLÈVE POUR FAIRE COURS / EXAMEN
+screen classroom_picker_screen():
+    tag game_screen
+    add Solid("#050811")
+    add "academy/bg/classroom.webp" xsize 1920 ysize 1080 fit "cover"
+    add Solid("#05081199")
+    use player_hud("classroom")
+
+    frame:
+        xpos 50
+        ypos 100
+        xsize 1820
+        ysize 930
+        background Solid("#090d16e8")
+        padding (28, 24)
+        vbox:
+            spacing 16
+            hbox:
+                xfill True
+                text "🏫 SALLE DE CLASSE — Choisis avec qui faire cours / examen" size 26 bold True color "#38bdf8"
+                textbutton "← Retour Bureau" action Show("academy_office_screen") xalign 1.0 text_size 18
+            viewport:
+                ysize 800
+                scrollbars "vertical"
+                mousewheel True
+                $ class_girls = [g for g in girls if g["stage"] in ("academy", "mother", "street", "alumni")]
+                grid 4 max(1, (len(class_girls) + 3) // 4) spacing 16:
+                    for g in class_girls:
+                        button:
+                            xsize 420
+                            ysize 240
+                            action [SetVariable("selected_girl_id", g["id"]), Jump("vn_exam_scene")]
+                            hbox:
+                                spacing 14
+                                add get_girl_portrait(g, "academy") xsize 120 ysize 205 fit "contain"
+                                vbox:
+                                    spacing 6
+                                    text g["fullName"] size 21 bold True color "#ffffff"
+                                    text "Notes [g['grades']]/100" size 17 color "#38bdf8"
+                                    text "Corrup [g['corruption']]/100" size 17 color "#fb7185"
+                                    text "Obéiss [g['obedience']]/100" size 17 color "#34d399"
+                                    text "Examens : [g['examsTaken']]" size 16 color "#fde047"
+                    for _p in range((4 - len(class_girls) % 4) % 4):
+                        null
+
+## 11. CHOIX DU PERSONNAGE POUR DISCUTER (SALON PRIVÉ)
+screen ai_chat_picker_screen():
+    tag game_screen
+    add Solid("#050811")
+    add "academy/bg/bedroom.webp" xsize 1920 ysize 1080 fit "cover"
+    add Solid("#05081199")
+    use player_hud("chat")
+
+    frame:
+        xpos 50
+        ypos 100
+        xsize 1820
+        ysize 930
+        background Solid("#090d16e8")
+        padding (28, 24)
+        vbox:
+            spacing 16
+            hbox:
+                xfill True
+                text "💬 SALON PRIVÉ — Choisis avec qui discuter (Ollama IA + Mémoire)" size 26 bold True color "#f472b6"
+                textbutton "🗺 Carte" action Show("city_map_screen") xalign 1.0 text_size 18
+            viewport:
+                ysize 800
+                scrollbars "vertical"
+                mousewheel True
+                grid 4 max(1, (len(girls) + 3) // 4) spacing 16:
+                    for g in girls:
+                        button:
+                            xsize 420
+                            ysize 220
+                            action [SetVariable("selected_girl_id", g["id"]), Jump("vn_ai_chat")]
+                            hbox:
+                                spacing 14
+                                add get_girl_portrait(g, "auto") xsize 115 ysize 190 fit "contain"
+                                vbox:
+                                    spacing 6
+                                    text g["fullName"] size 20 bold True color "#ffffff"
+                                    text "[g['stage'].upper()]" size 15 color "#94a3b8"
+                                    text "Affection [g['affection']]%" size 16 color "#34d399"
+                                    text "Messages : [len(g['chatHistory'])]" size 15 color "#c084fc"
+                    for _p in range((4 - len(girls) % 4) % 4):
+                        null
