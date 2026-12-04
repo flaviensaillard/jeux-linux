@@ -615,6 +615,45 @@ export const CheatConsoleModal: React.FC<Props> = ({ open, state, onClose, onUpd
                   >
                     {targetGirl.leave.onLeave ? 'Terminer congé' : 'Mettre en congé (3j)'}
                   </button>
+                  <button
+                    onClick={() =>
+                      notify(`Tous les conflits impliquant ${targetGirl.firstName} résolus`, (p) => ({
+                        ...p,
+                        conflicts: (p.conflicts ?? []).map((c) =>
+                          c.girlAId === targetGirl.id || c.girlBId === targetGirl.id
+                            ? { ...c, resolved: true }
+                            : c,
+                        ),
+                      }))
+                    }
+                    className="rounded-lg border border-white/15 bg-white/5 py-2 font-semibold text-slate-200 hover:bg-white/10"
+                  >
+                    Résoudre ses conflits
+                  </button>
+                  <button
+                    onClick={() => {
+                      const other = state.girls.find((g) => g.id !== targetGirl.id);
+                      if (!other) return;
+                      notify(`Conflit de test créé : ${targetGirl.firstName} vs ${other.firstName}`, (p) => ({
+                        ...p,
+                        conflicts: [
+                          {
+                            id: `conf-test-${Date.now()}`,
+                            girlAId: targetGirl.id,
+                            girlBId: other.id,
+                            severity: 55,
+                            reason: 'Jalousie sur un client VIP (Test)',
+                            createdDay: p.day,
+                            resolved: false,
+                          },
+                          ...(p.conflicts ?? []),
+                        ],
+                      }));
+                    }}
+                    className="rounded-lg border border-orange-500/30 bg-orange-500/15 py-2 font-semibold text-orange-200 hover:bg-orange-500/25"
+                  >
+                    Simuler un conflit
+                  </button>
                 </div>
               </div>
             </div>

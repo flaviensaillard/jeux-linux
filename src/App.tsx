@@ -16,6 +16,7 @@ import { GirlPackStudioView } from './components/tools/GirlPackStudioView';
 import { CheatConsoleModal } from './components/tools/CheatConsoleModal';
 import { HealthClinicView } from './components/tools/HealthClinicView';
 import { BirthChoiceModal } from './components/tools/BirthChoiceModal';
+import { SocialLegalView } from './components/tools/SocialLegalView';
 import {
   advancePhaseOrDay,
   createInitialGameState,
@@ -239,6 +240,10 @@ export function App() {
 
       {mode === 'health_clinic' && (
         <HealthClinicView state={state} onUpdateState={setState} />
+      )}
+
+      {mode === 'social_legal' && (
+        <SocialLegalView state={state} onUpdateState={setState} />
       )}
 
       {mode === 'studio_packs' && (

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -12,8 +12,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { CLUB_COSTUMES, CLUB_POLICIES } from '../../data/clubCatalog';
-import { addNotification, resolveLocalVideoUrl, updateMissions } from '../../engine/gameStore';
+import { resolveLocalVideoUrl, updateMissions } from '../../engine/gameStore';
 import { PREGNANCY_DURATION_DAYS, resolveBoothMedicalOutcome } from '../../engine/healthSystem';
+import { createComplaint, getActiveConflictsForGirl } from '../../engine/socialLegalSystem';
 import { getPortraitForOpenness } from '../../engine/statBridge';
 import type {
   BoothClient,
@@ -156,84 +157,108 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
     [booths],
   );
 
+  const boothsRef = useRef<BoothSlot[]>(booths);
+  boothsRef.current = booths;
+  const stateRef = useRef<UnifiedGameState>(state);
+  stateRef.current = state;
+
   // Boucle temps réel des cabines
   useEffect(() => {
     if (paused) return;
     const interval = setInterval(() => {
-      setBooths((prev) =>
-        prev.map((booth) => {
-          // Arrivée automatique de nouveaux clients dans les cabines vides
-          if (!booth.client) {
-            const secLvl = state.improvementLevels.security ?? 0;
-            const spawnChance = 0.22 + secLvl * 0.05;
-            if (Math.random() < spawnChance) {
-              return { ...booth, client: generateClient(state) };
+      const curState = stateRef.current;
+      const departedAngry: BoothClient[] = [];
+
+      const nextBooths = boothsRef.current.map((booth) => {
+        // Arrivée automatique de nouveaux clients dans les cabines vides
+        if (!booth.client) {
+          const secLvl = curState.improvementLevels.security ?? 0;
+          const spawnChance = 0.22 + secLvl * 0.05;
+          if (Math.random() < spawnChance) {
+            return { ...booth, client: generateClient(curState) };
+          }
+          return booth;
+        }
+
+        // Attente d'assignation : patience baisse doucement
+        if (!booth.girlId) {
+          const nextPatience = booth.client.patience - 2 * speed;
+          if (nextPatience <= 0) {
+            departedAngry.push(booth.client);
+            return { ...booth, client: null };
+          }
+          return { ...booth, client: { ...booth.client, patience: nextPatience } };
+        }
+
+        // En cours de prestation
+        if (!booth.awaitingFinisher && !booth.finished) {
+          const nextTime = Math.max(0, booth.timeLeft - 1 * speed);
+          let nextHelp = booth.helpRequested;
+          let nextHelpTimer = booth.helpTimer;
+          let nextHappiness = booth.client.happiness;
+
+          // Demande d'aide aléatoire
+          if (!nextHelp && nextTime > 2 && Math.random() < 0.14) {
+            const keys: HelpRequestType[] = ['drink', 'cigarettes', 'condoms', 'drugs'];
+            const picked = keys[Math.floor(Math.random() * keys.length)];
+            const autoServiceId = HELP_LABELS[picked].serviceId;
+            if (curState.subscribedCrimeServiceIds.includes(autoServiceId)) {
+              nextHappiness = Math.min(100, nextHappiness + 10);
+            } else {
+              nextHelp = picked;
+              nextHelpTimer = 8;
             }
-            return booth;
+          } else if (nextHelp) {
+            nextHelpTimer = Math.max(0, nextHelpTimer - 1 * speed);
+            if (nextHelpTimer === 0) {
+              nextHelp = null;
+              nextHappiness = Math.max(10, nextHappiness - 18);
+            }
           }
 
-          // Attente d'assignation : patience baisse doucement
-          if (!booth.girlId) {
-            const nextPatience = booth.client.patience - 2 * speed;
-            if (nextPatience <= 0) {
-              return { ...booth, client: null };
-            }
-            return { ...booth, client: { ...booth.client, patience: nextPatience } };
-          }
-
-          // En cours de prestation
-          if (!booth.awaitingFinisher && !booth.finished) {
-            let nextTime = Math.max(0, booth.timeLeft - 1 * speed);
-            let nextHelp = booth.helpRequested;
-            let nextHelpTimer = booth.helpTimer;
-            let nextHappiness = booth.client.happiness;
-
-            // Demande d'aide aléatoire
-            if (!nextHelp && nextTime > 2 && Math.random() < 0.14) {
-              const keys: HelpRequestType[] = ['drink', 'cigarettes', 'condoms', 'drugs'];
-              const picked = keys[Math.floor(Math.random() * keys.length)];
-              const autoServiceId = HELP_LABELS[picked].serviceId;
-              if (state.subscribedCrimeServiceIds.includes(autoServiceId)) {
-                // Servi automatiquement par les services criminels !
-                nextHappiness = Math.min(100, nextHappiness + 10);
-              } else {
-                nextHelp = picked;
-                nextHelpTimer = 8;
-              }
-            } else if (nextHelp) {
-              nextHelpTimer = Math.max(0, nextHelpTimer - 1 * speed);
-              if (nextHelpTimer === 0) {
-                nextHelp = null;
-                nextHappiness = Math.max(10, nextHappiness - 18);
-              }
-            }
-
-            if (nextTime === 0) {
-              return {
-                ...booth,
-                timeLeft: 0,
-                helpRequested: null,
-                awaitingFinisher: true,
-                client: { ...booth.client, happiness: nextHappiness },
-              };
-            }
-
+          if (nextTime === 0) {
             return {
               ...booth,
-              timeLeft: nextTime,
-              helpRequested: nextHelp,
-              helpTimer: nextHelpTimer,
+              timeLeft: 0,
+              helpRequested: null,
+              awaitingFinisher: true,
               client: { ...booth.client, happiness: nextHappiness },
             };
           }
 
-          return booth;
-        }),
-      );
+          return {
+            ...booth,
+            timeLeft: nextTime,
+            helpRequested: nextHelp,
+            helpTimer: nextHelpTimer,
+            client: { ...booth.client, happiness: nextHappiness },
+          };
+        }
+
+        return booth;
+      });
+
+      setBooths(nextBooths);
+
+      if (departedAngry.length > 0) {
+        const firstAngry = departedAngry[0];
+        setShiftLog(
+          `${firstAngry.name} (${firstAngry.type}) est parti furieux après avoir trop attendu !`,
+        );
+        if (firstAngry.type === 'VIP' || firstAngry.type === 'POLICE' || Math.random() < 0.45) {
+          onUpdateState((prev) =>
+            createComplaint(prev, {
+              clientName: firstAngry.name,
+              reason: `Attente interminable en cabine (${firstAngry.type})`,
+              severity: firstAngry.type === 'POLICE' || firstAngry.type === 'VIP' ? 'major' : 'minor',
+            }),
+          );
+        }
+      }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [paused, speed, state.improvementLevels.security, state.subscribedCrimeServiceIds, state.unlockedPolicyIds]);
+  }, [paused, speed, onUpdateState]);
 
   const assignGirlToBooth = (boothNumber: number, girlId: string) => {
     const girl = state.girls.find((g) => g.id === girlId);
@@ -253,6 +278,14 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
     if (!canDoAct) {
       setShiftLog(
         `${girl.firstName} n'a pas encore assez d'Ouverture (${girl.club.openness}%) pour « ${booth.client.desiredActLabel} » ! Forme-la à l'Académie ou active le Négociateur.`,
+      );
+      return;
+    }
+
+    const activeConflicts = getActiveConflictsForGirl(state, girl.id);
+    if (booth.client.type === 'GROUP' && activeConflicts.length > 0) {
+      setShiftLog(
+        `${girl.firstName} refuse la scène de GROUPE tant que son conflit avec une collègue n'est pas réglé (onglet Social / Litiges) !`,
       );
       return;
     }
@@ -366,7 +399,6 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
         reputation: prev.reputation + repGain,
         influence: prev.influence + infGain,
         assistantPoints: prev.assistantPoints + (matchedFav ? 2 : 1),
-        legalRisk: medical.clientExposedToSti ? Math.min(100, prev.legalRisk + 12) : prev.legalRisk,
         girls: nextGirls,
         stats: {
           ...prev.stats,
@@ -375,14 +407,19 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
         },
       };
       if (medical.clientExposedToSti) {
-        updated = {
-          ...updated,
-          notifications: addNotification(
-            updated,
-            'warning',
-            `Incident sanitaire : un client s'est plaint après un rapport non protégé avec ${girl.firstName} (+12% Risque juridique). Passe à l'Infirmerie !`,
-          ),
-        };
+        updated = createComplaint(updated, {
+          clientName: booth.client!.name,
+          girlId: girl.id,
+          reason: `Risque sanitaire / MST non protégée signalée après le passage avec ${girl.firstName}`,
+          severity: 'critical',
+        });
+      } else if (booth.client!.type === 'POLICE' && booth.client!.happiness < 45) {
+        updated = createComplaint(updated, {
+          clientName: booth.client!.name,
+          girlId: girl.id,
+          reason: `Client Police mécontent du service en cabine`,
+          severity: 'major',
+        });
       }
       return updateMissions(updated, 'serve_clients', 1);
     });
@@ -523,6 +560,11 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
                           {g.health.isLactating && (
                             <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
                               Lactation
+                            </span>
+                          )}
+                          {getActiveConflictsForGirl(state, g.id).length > 0 && (
+                            <span className="rounded bg-orange-500/25 px-1.5 py-0.5 text-[9px] font-bold text-orange-200">
+                              Conflit
                             </span>
                           )}
                           {g.alumniDiscountApplied && (

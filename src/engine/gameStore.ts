@@ -3,6 +3,7 @@ import { ACADEMY_RULES, ACADEMY_SPONSORS } from '../data/academyCatalog';
 import { createInitialGirls } from '../data/girlsDatabase';
 import { computeClubStatsFromAcademy, ensureGirlDefaults } from './statBridge';
 import { processDailyHealthAndLeave } from './healthSystem';
+import { processDailySocialAndLegal } from './socialLegalSystem';
 import type { DayPhase, GameNotification, UnifiedGameState, UnifiedGirl } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'corrupted_club_unified_saves_v1';
@@ -306,18 +307,23 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
   };
 
   const healthOutcome = processDailyHealthAndLeave(preHealthState, state.pendingBirths ?? []);
-  const finalState: UnifiedGameState = {
+  const postHealthState: UnifiedGameState = {
     ...healthOutcome.state,
     pendingBirths: healthOutcome.newBirths,
   };
 
+  const socialOutcome = processDailySocialAndLegal(postHealthState);
+  const finalState = socialOutcome.state;
+
   const healthPart = healthOutcome.dailyHealthCost > 0 ? `, Santé/Nurserie -${healthOutcome.dailyHealthCost}$` : '';
-  const extraNotices = healthOutcome.notices.slice(0, 3).map((msg, i) => ({
-    id: `health-${Date.now()}-${i}`,
-    time: `J${nextDay} · Matin`,
-    type: 'info' as const,
-    message: msg,
-  }));
+  const extraNotices = [...socialOutcome.notices, ...healthOutcome.notices]
+    .slice(0, 4)
+    .map((msg, i) => ({
+      id: `daily-${Date.now()}-${i}`,
+      time: `J${nextDay} · Matin`,
+      type: 'info' as const,
+      message: msg,
+    }));
 
   return {
     ...finalState,

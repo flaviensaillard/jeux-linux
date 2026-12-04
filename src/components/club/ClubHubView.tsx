@@ -6,6 +6,7 @@ import {
   Gavel,
   HeartHandshake,
   HeartPulse,
+  Scale,
   Shield,
   Shirt,
   Sparkles,
@@ -108,6 +109,15 @@ export const ClubHubView: React.FC<Props> = ({ state, onNavigate }) => {
       badge: 'Santé',
       icon: HeartPulse,
       accent: 'border-emerald-500/40 bg-emerald-500/10',
+    },
+    {
+      mode: 'social_legal',
+      title: 'Conflits & Litiges Juridiques',
+      subtitle:
+        'Médiation des rivalités entre filles, gestion des plaintes clients et défense contre les poursuites.',
+      badge: `${state.legalRisk ?? 0}% risque`,
+      icon: Scale,
+      accent: 'border-orange-500/40 bg-orange-500/10',
     },
   ];
 

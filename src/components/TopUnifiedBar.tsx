@@ -12,6 +12,7 @@ import {
   HeartPulse,
   Home,
   Layers,
+  Scale,
   ShieldAlert,
   Sparkles,
   Users,
@@ -50,6 +51,10 @@ export const TopUnifiedBar: React.FC<Props> = ({
   const medicalAlerts = state.girls.filter(
     (g) => g.health.stis.some((s) => s.detected) || g.health.isPregnant,
   ).length;
+  const socialLegalAlerts =
+    (state.conflicts ?? []).filter((c) => !c.resolved).length +
+    (state.complaints ?? []).filter((c) => !c.resolved).length +
+    (state.lawsuits ?? []).filter((l) => l.status === 'active').length;
 
   const isAcademySection = mode.startsWith('academy_');
   const isClubSection = mode.startsWith('club_');
@@ -151,6 +156,20 @@ export const TopUnifiedBar: React.FC<Props> = ({
           >
             <HeartPulse className="h-3.5 w-3.5" />
             <span>Santé{medicalAlerts > 0 ? ` (${medicalAlerts})` : ''}</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('social_legal')}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              mode === 'social_legal'
+                ? 'bg-amber-400 text-slate-950'
+                : socialLegalAlerts > 0
+                  ? 'border border-orange-500/50 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
+                  : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Scale className="h-3.5 w-3.5" />
+            <span>Litiges{socialLegalAlerts > 0 ? ` (${socialLegalAlerts})` : ''}</span>
           </button>
 
           <button
