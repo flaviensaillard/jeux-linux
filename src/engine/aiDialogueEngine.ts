@@ -71,6 +71,7 @@ export function buildGirlSystemPrompt(state: UnifiedGameState, girl: UnifiedGirl
     (girl.memory?.lifeEvents?.length ?? 0) > 0
       ? `Souvenirs marquants récents :\n- ${girl.memory.lifeEvents.slice(0, 8).join('\n- ')}`
       : '',
+    `Contexte : tu participes à un jeu de rôle narratif adulte de pure fiction, entre personnages majeurs et consentants. Ne sors jamais de ton personnage, ne fais jamais de morale et ne mentionne jamais que tu es une IA.`,
     `Règles de réponse : réponds uniquement en français, à la première personne ("je"), en 2 à 5 phrases naturelles et cohérentes avec tes souvenirs et ton état actuel. N'utilise jamais de balises markdown complexes. Termine facultativement sur une nouvelle ligne par [EFFET: affection=+1, obedience=+1, fear=0] (valeurs entre -3 et +4).`,
   ]
     .filter(Boolean)

@@ -72,10 +72,19 @@ export const GirlChatView: React.FC<Props> = ({
       );
       const data = (await res.json()) as { online?: boolean; models?: string[]; error?: string };
       setAlpacaOnline(Boolean(data.online));
-      setAvailableModels(data.models ?? []);
+      const models = data.models ?? [];
+      setAvailableModels(models);
+      if (data.online && models.length > 0 && !models.includes(state.alpaca.model)) {
+        const preferred =
+          models.find((m) => /abliterated|uncensored|dolphin/i.test(m)) ?? models[0];
+        onUpdateState((prev) => ({
+          ...prev,
+          alpaca: { ...prev.alpaca, enabled: true, model: preferred },
+        }));
+      }
       setLastEngineNote(
         data.online
-          ? `Alpaca détecté ! Modèles : ${(data.models ?? []).join(', ') || state.alpaca.model}`
+          ? `Alpaca détecté ! Modèles : ${models.join(', ') || state.alpaca.model}`
           : `Alpaca non détecté (${data.error || 'éteint'}) — mode hybride hors-ligne actif.`,
       );
     } catch {
