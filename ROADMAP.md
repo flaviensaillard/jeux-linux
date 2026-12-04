@@ -41,14 +41,23 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
   - *Implant / Stérilet* (coût initial élevé, protection longue durée sans oubli possible).
 - **Oublis & ruptures** : si l'humeur/énergie est trop basse ou si le stock de préservatifs tombe à zéro en plein service, bascule automatique sur un acte non protégé avec alerte en jeu.
 
-### 2.2 Grossesse & Maternité
-- **Conception** : calculée selon la contraception active, les actes pratiqués (`doCreampie`, etc.) et la fertilité.
+### 2.2 Grossesse, Maternité & Lactation
+- **Conception & Durée fixe** : calculée selon la contraception active, les actes pratiqués (`doCreampie`, etc.) et la fertilité. **Une grossesse dure exactement 10 jours** (rythme dynamique adapté à la boucle de jeu).
 - **Détection** : retard / test de grossesse disponible à l'infirmerie ou en pharmacie (évite de le savoir instantanément au jour 0, ajoute du réalisme et du suspense).
-- **Évolution par trimestres / jours** :
-  - *Phase précoce* : baisse modérée d'endurance, nausées aléatoires.
-  - *Phase avancée* : certains actes acrobatiques ou intensifs sont bloqués/déconseillés ; hausse ou baisse d'attrait selon les préférences de certains clients VIP.
-  - *Prévention légale / PTA* : à l'Académie, une grossesse visible fait exploser `ptaSuspicion` si aucun justificatif/congé ou couverture n'est activé !
-- **Options de gestion** : congé maternité rémunéré/non rémunéré, transfert temporaire vers des rôles de *Back Office* (secrétaire, comptabilité, publicité, hôtesse), ou accompagnement médical.
+- **Travail pendant la grossesse** :
+  - **Une fille enceinte peut continuer à travailler** en cabine et en Back Office !
+  - Certains clients (notamment VIP ou à préférence dédiée `PREGNANT`) **recherchent activement les filles enceintes** et paient de gros pourboires pour cela.
+  - *Phase précoce (J1–J4)* : baisse modérée d'endurance, nausées aléatoires.
+  - *Phase avancée (J5–J10)* : certains actes trop acrobatiques peuvent être ajustés/déconseillés selon son énergie, mais fort attrait sur les clients fétichistes ; à l'Académie, une grossesse visible fait exploser `ptaSuspicion` si aucun justificatif médical ou couverture n'est activé !
+- **Accouchement & Période Post-Partum (Lactation)** :
+  - À J10, la fille accouche et passe en **congé post-accouchement obligatoire de quelques jours** (2 à 3 jours de récupération).
+  - À son retour au travail, elle acquiert le statut/attribut **`LACTATION`** (temporaire, ex. pendant 10 à 15 jours, ou prolongeable) : certains clients adorent ce fétichisme et offrent d'importants bonus de satisfaction et de pourboires.
+  - *Gestion des médias* : en l'absence de vidéos dédiées à la lactation, le lecteur utilise proprement les **autres vidéos existantes de la fille en fallback** (ou un indicateur contextuel dans la scène).
+- **Devenir des bébés (mécanique à trancher et implémenter)** :
+  - *Option A — Nurserie / Crèche privée* (amélioration du Club ou annexe discrète) : garde les enfants sur place contre un petit coût journalier par bébé, augmente l'`affection` de la mère et prolonge l'état `LACTATION`.
+  - *Option B — Prise en charge familiale (Mères de Corrupted Academy)* : confier le bébé aux mères/familles de l'Académie (`Cherie Deville`, `Phoenix Marie`, etc.) pour réduire les coûts, moyennant une hausse modérée de `ptaSuspicion` ou un devoir de discrétion.
+  - *Option C — Adoption discrète / Placement VIP* : via l'Infirmerie ou le *Power Broker*, placement sécurisé contre une compensation ou faveur, sans charge journalière ensuite.
+  - *Option D — Suivi de lignée & historique* : chaque fille conserve son compteur `childrenCount` et un journal des naissances (père/client ou joueur), pouvant inspirer de futurs événements narratifs ou bonus de fidélité.
 
 ### 2.3 Gestion des MST & Tests de Dépistage
 - **Catalogue d'infections réalistes en jeu** (bénignes/curables rapidement vs nécessitant arrêt temporaire et traitement) :
@@ -116,7 +125,8 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
   - Stats initiales Académie & Club, consentements, préférences de contraception, liens familiaux (ex. mère/fille), et chemins vers portraits/vidéos.
 - **Prise en compte automatique par le jeu** :
   - Middleware Vite côté serveur local (`/api/girlpacks`) qui lit les dossiers présents sur disque au démarrage et propose un bouton **"Recharger les fiches depuis le disque"** en jeu (sans redémarrer le serveur).
-  - Quand on modifie une fiche (`age`, `eyeColor`, `height`, etc.) dans le dossier ou dans l'éditeur en jeu, les changements sont répercutés sur le personnage actif et sauvegardables sur disque.
+  - **Édition en direct des fiches en cours de partie** : dans le Studio GirlPacks (`GirlPackStudioView.tsx`), pouvoir modifier une fille *déjà présente* dans la partie en cours (`age`, `eyeColor`, `height`, etc.), pas seulement créer de nouveaux profils, et sauvegarder ces changements vers sa fiche sur disque.
+  - **Import par glisser-déposer de dossier** dans le Studio (JSON + portraits `.webp`/`.png`) et éditeur d'arborescence d'actes/dialogues par personnage.
   - Validation automatique avec valeurs par défaut sûres pour éviter de corrompre une partie en cours si une fiche est éditée à la main.
 
 ### 5.2 Outil Externe de Fusion de Dossiers (`Corrupted Academy` + `Venus's Club`)
@@ -139,8 +149,9 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
     - Filles : maxer les stats Académie ou Club d'une fille, débloquer tous les consentements, rendre éligible au diplôme immédiatement, restaurer toute l'énergie, guérir les MST, annuler les conflits ou déclencher/annuler une grossesse (pour tester tous les scénarios).
     - Monde & Temps : passer à la phase/au jour suivant sans coût, débloquer toutes les Règles / Politiques / Améliorations / Costumes, annuler les plaintes/poursuites.
 - **Médias Locaux & Audio** :
-  - Association automatique des vidéos locales par nom de fille, ouverture et acte via `/api/local-video`.
-  - Bruitages discrets (Web Audio API) avec contrôle du volume et bouton Mute.
+  - Association automatique des vidéos locales par nom de fille, niveau d'ouverture et type d'acte (`oral`, `dance`, `exam`, etc.) grâce aux listes `*_fichiers.txt` et à `/api/local-video` (avec fallback propre sur les vidéos existantes de la fille pour les nouveaux états comme `LACTATION` ou `PREGNANT`).
+  - Galerie filtrable par fille et par acte avec lecture directe des séquences débloquées en jeu.
+  - Bruitages discrets (Web Audio API : caisse enregistreuse, notification client, cloche d'examen, alerte PTA) avec contrôle du volume et bouton Mute dans `TopUnifiedBar.tsx`.
 - **Sauvegarde Cloud & Partage (Supabase)** :
   - Sauvegarde cloud multi-machines en complément du `localStorage` et de l'export `.json`, plus bibliothèque de fiches GirlPacks (hors médias vidéo).
 
