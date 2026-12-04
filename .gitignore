@@ -1,0 +1,17 @@
+node_modules
+dist
+.DS_Store
+*.log
+.env
+.env.local
+tsconfig.tsbuildinfo
+
+# Exclure les fichiers vidéo du dépôt Git (les vidéos restent en local sur Linux Mint)
+*.mp4
+*.webm
+*.ogv
+*.mkv
+*.avi
+*.mov
+*.m4v
+*.rvideo
