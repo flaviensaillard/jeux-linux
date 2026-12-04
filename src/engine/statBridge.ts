@@ -564,7 +564,7 @@ export function parseImportedGirlPack(rawJson: string, bioText = ''): UnifiedGir
     portraits: {
       clothed: '/assets/club/girls/piper_perri/portrait.webp',
       portrait: '/assets/club/girls/piper_perri/portrait.webp',
-      portrait25: '/assets/club/girls/piper_perri/portrait25.webp',
+      portrait25: '/assets/club/girls/piper_perri/portrait.webp',
       portrait50: '/assets/club/girls/piper_perri/portrait50.webp',
       portrait75: '/assets/club/girls/piper_perri/portrait75.webp',
       portrait100: '/assets/club/girls/piper_perri/portrait100.webp',
@@ -640,7 +640,7 @@ const PORTRAIT_POOLS = [
     clothed: '/assets/academy/girls/kira_noir/clothed.webp',
     bikini: '/assets/academy/girls/kira_noir/bikini.webp',
     underwear: '/assets/academy/girls/kira_noir/underwear.webp',
-    topless: '/assets/academy/girls/kira_noir/topless.webp',
+    topless: '/assets/academy/girls/kira_noir/underwear.webp',
     bare: '/assets/academy/girls/kira_noir/bare.webp',
     hair: 'BLACK' as HairColor,
     eyes: 'BROWN' as EyeColor,

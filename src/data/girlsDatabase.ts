@@ -38,6 +38,14 @@ function makeAcademyGirl(
 
   const { club, consents } = computeClubStatsFromAcademy(academy, physical);
 
+  const portraitFallbacks: Record<string, Partial<Record<'clothed' | 'bikini' | 'underwear' | 'topless' | 'bare', string>>> = {
+    kira_noir: { topless: `/assets/academy/girls/kira_noir/underwear.webp` },
+    cherie_deville: { topless: `/assets/academy/girls/cherie_deville/underwear.webp` },
+    penny_barber: { bikini: `/assets/academy/girls/penny_barber/underwear.webp` },
+    phoenix_marie: { bare: `/assets/academy/girls/phoenix_marie/topless.webp` },
+  };
+  const overrides = portraitFallbacks[id] ?? {};
+
   return {
     id,
     firstName,
@@ -51,11 +59,11 @@ function makeAcademyGirl(
     club,
     consents,
     portraits: {
-      clothed: `/assets/academy/girls/${id}/clothed.webp`,
-      bikini: `/assets/academy/girls/${id}/bikini.webp`,
-      underwear: `/assets/academy/girls/${id}/underwear.webp`,
-      topless: `/assets/academy/girls/${id}/topless.webp`,
-      bare: `/assets/academy/girls/${id}/bare.webp`,
+      clothed: overrides.clothed ?? `/assets/academy/girls/${id}/clothed.webp`,
+      bikini: overrides.bikini ?? `/assets/academy/girls/${id}/bikini.webp`,
+      underwear: overrides.underwear ?? `/assets/academy/girls/${id}/underwear.webp`,
+      topless: overrides.topless ?? `/assets/academy/girls/${id}/topless.webp`,
+      bare: overrides.bare ?? `/assets/academy/girls/${id}/bare.webp`,
       ...clubExtras,
     },
     moneyCost: stage === 'mother' ? 2200 : 600,
@@ -159,7 +167,7 @@ function makeClubGirl(opts: {
       small: `/assets/club/girls/${opts.id}/portrait_small.webp`,
       ...(opts.hasStages
         ? {
-            portrait25: `/assets/club/girls/${opts.id}/portrait25.webp`,
+            ...(opts.id !== 'piper_perri' ? { portrait25: `/assets/club/girls/${opts.id}/portrait25.webp` } : {}),
             portrait50: `/assets/club/girls/${opts.id}/portrait50.webp`,
             portrait75: `/assets/club/girls/${opts.id}/portrait75.webp`,
             portrait100: `/assets/club/girls/${opts.id}/portrait100.webp`,
