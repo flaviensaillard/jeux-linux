@@ -16,3 +16,15 @@ tsconfig.tsbuildinfo
 *.m4v
 *.rvideo
 girlpacks/*/videos/
+
+# Runtime & caches Ren'Py générés localement par lancer-renpy.sh
+renpy_game/renpy
+renpy_game/lib
+renpy_game/game/images
+renpy_game/game/cache
+renpy_game/game/saves
+renpy_game/log.txt
+renpy_game/traceback.txt
+renpy_game/errors.txt
+*.rpyc
+*.rpymc

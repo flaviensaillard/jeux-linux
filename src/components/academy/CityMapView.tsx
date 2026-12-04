@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import {
+  Anchor,
   Building2,
   Camera,
   GraduationCap,
+  MapPin,
   MessageCircleHeart,
+  ShoppingBag,
   Sparkles,
+  Trees,
+  Umbrella,
   UserPlus,
+  Wine,
   X,
 } from 'lucide-react';
 import { CITY_LOCATIONS } from '../../data/academyCatalog';
@@ -24,15 +30,18 @@ interface Props {
   onSelectStudentForExam: (girlId: string) => void;
 }
 
-// Coordonnées fidèles au fichier d'origine screen_map_navigation.rpy (carte 3840x2160)
-const MAP_COORDS: Record<string, { left: string; top: string; width: string }> = {
-  academy: { left: '28.5%', top: '0%', width: '8.4%' },
-  park: { left: '14.9%', top: '0%', width: '12.5%' },
-  beach: { left: '4.0%', top: '20.4%', width: '21.3%' },
-  bar: { left: '35.7%', top: '18.7%', width: '4.4%' },
-  mall: { left: '39.8%', top: '27.3%', width: '10.5%' },
-  pier: { left: '23.7%', top: '27.4%', width: '13.2%' },
-  shoot_studio: { left: '35.1%', top: '41.2%', width: '4.0%' },
+// Emplacements bien répartis et visibles sur city_map.webp avec vrais pins interactifs
+const MAP_PINS: Record<
+  string,
+  { left: string; top: string; color: string; Icon: React.FC<{ className?: string }> }
+> = {
+  beach: { left: '12%', top: '22%', color: 'bg-amber-500 border-amber-200', Icon: Umbrella },
+  pier: { left: '10%', top: '44%', color: 'bg-cyan-500 border-cyan-200', Icon: Anchor },
+  park: { left: '26%', top: '69%', color: 'bg-emerald-500 border-emerald-200', Icon: Trees },
+  mall: { left: '44%', top: '34%', color: 'bg-fuchsia-500 border-fuchsia-200', Icon: ShoppingBag },
+  bar: { left: '54%', top: '53%', color: 'bg-purple-600 border-purple-200', Icon: Wine },
+  shoot_studio: { left: '68%', top: '12%', color: 'bg-pink-500 border-pink-200', Icon: Camera },
+  academy: { left: '84%', top: '48%', color: 'bg-sky-500 border-sky-200', Icon: GraduationCap },
 };
 
 export const CityMapView: React.FC<Props> = ({
@@ -252,25 +261,31 @@ export const CityMapView: React.FC<Props> = ({
             className="h-full w-full object-cover select-none"
           />
 
-          {/* Icônes interactives placées aux emplacements exacts de la carte */}
+          {/* Vrais marqueurs d'icônes lumineux et cliquables sur la carte */}
           {CITY_LOCATIONS.map((loc) => {
-            const coords = MAP_COORDS[loc.id];
-            if (!coords) return null;
+            const pin = MAP_PINS[loc.id] ?? {
+              left: `${loc.x}%`,
+              top: `${loc.y}%`,
+              color: 'bg-sky-500 border-white',
+              Icon: MapPin,
+            };
+            const PinIcon = pin.Icon;
             return (
               <button
                 key={loc.id}
+                type="button"
                 onMouseEnter={() => setHoveredName(`${loc.name} — ${loc.description}`)}
                 onMouseLeave={() => setHoveredName('')}
                 onClick={() => handleExploreLocation(loc.id)}
-                style={{ left: coords.left, top: coords.top, width: coords.width }}
-                className="group absolute transition-transform duration-150 hover:z-20 hover:scale-110 focus:outline-none"
+                style={{ left: pin.left, top: pin.top }}
+                className="group absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-transform duration-150 hover:z-30 hover:scale-115 focus:outline-none"
               >
-                <img
-                  src={loc.icon}
-                  alt={loc.name}
-                  className="w-full drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)] group-hover:brightness-125"
-                />
-                <span className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/25 bg-black/85 px-2.5 py-0.5 text-[11px] font-bold text-white opacity-90 shadow-lg group-hover:border-sky-400 group-hover:text-sky-200">
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-white shadow-[0_0_22px_rgba(0,0,0,0.9)] ring-4 ring-black/40 transition group-hover:ring-white/60 ${pin.color}`}
+                >
+                  <PinIcon className="h-6 w-6 drop-shadow" />
+                </div>
+                <span className="mt-1.5 whitespace-nowrap rounded-full border border-white/30 bg-black/90 px-3 py-0.5 text-xs font-black text-white shadow-xl group-hover:border-sky-300 group-hover:text-sky-200">
                   {loc.name}
                 </span>
               </button>
@@ -279,20 +294,48 @@ export const CityMapView: React.FC<Props> = ({
 
           {/* Entrée directe vers Venus's Club sur la carte */}
           <button
+            type="button"
             onMouseEnter={() =>
               setHoveredName("Venus's Club — Entrer dans le club de nuit et gérer les cabines")
             }
             onMouseLeave={() => setHoveredName('')}
             onClick={() => onNavigate('club_hub')}
-            style={{ left: '56%', top: '44%' }}
-            className="group absolute z-10 flex flex-col items-center transition-transform hover:scale-110"
+            style={{ left: '70%', top: '69%' }}
+            className="group absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-transform hover:z-30 hover:scale-110"
           >
-            <div className="rounded-2xl border-2 border-rose-400/70 bg-black/75 p-2 shadow-[0_0_25px_rgba(244,63,94,0.5)] backdrop-blur-sm group-hover:border-rose-300">
-              <img src="/assets/club/ui/logo.webp" alt="Venus's Club" className="h-12 object-contain" />
+            <div className="rounded-2xl border-2 border-rose-400 bg-black/85 px-3 py-1.5 shadow-[0_0_28px_rgba(244,63,94,0.75)] backdrop-blur-sm group-hover:border-rose-200">
+              <img src="/assets/club/ui/logo.webp" alt="Venus's Club" className="h-10 object-contain" />
             </div>
-            <span className="mt-1 rounded-full bg-rose-600 px-3 py-0.5 text-[11px] font-black text-white shadow-lg">
+            <span className="mt-1 rounded-full border border-rose-300/60 bg-rose-600 px-3 py-0.5 text-xs font-black text-white shadow-lg">
               Entrer au Venus’s Club
             </span>
+          </button>
+        </div>
+
+        {/* Barre rapide des lieux en haut de la carte */}
+        <div className="fixed left-1/2 top-14 z-20 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/15 bg-black/80 px-3 py-1.5 backdrop-blur-md shadow-xl">
+          {CITY_LOCATIONS.map((loc) => {
+            const pin = MAP_PINS[loc.id];
+            const PinIcon = pin?.Icon ?? MapPin;
+            return (
+              <button
+                key={`bar-${loc.id}`}
+                type="button"
+                onClick={() => handleExploreLocation(loc.id)}
+                className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white hover:border-sky-400 hover:bg-sky-500/25"
+              >
+                <PinIcon className="h-3.5 w-3.5 text-sky-300" />
+                {loc.name}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => onNavigate('club_hub')}
+            className="flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-[11px] font-black text-white hover:bg-rose-500"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Venus’s Club
           </button>
         </div>
 
