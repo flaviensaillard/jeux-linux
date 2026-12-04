@@ -14,6 +14,8 @@ import { TopUnifiedBar } from './components/TopUnifiedBar';
 import { GallerySettingsView } from './components/tools/GallerySettingsView';
 import { GirlPackStudioView } from './components/tools/GirlPackStudioView';
 import { CheatConsoleModal } from './components/tools/CheatConsoleModal';
+import { HealthClinicView } from './components/tools/HealthClinicView';
+import { BirthChoiceModal } from './components/tools/BirthChoiceModal';
 import {
   advancePhaseOrDay,
   createInitialGameState,
@@ -133,6 +135,8 @@ export function App() {
         onUpdateState={setState}
       />
 
+      <BirthChoiceModal state={state} onUpdateState={setState} />
+
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-400/50 bg-slate-900/95 px-4 py-2.5 text-xs font-bold text-emerald-300 shadow-2xl">
           {toast}
@@ -231,6 +235,10 @@ export function App() {
 
       {mode === 'club_assistant' && (
         <AssistantOfficeView state={state} onUpdateState={setState} onNavigate={setMode} />
+      )}
+
+      {mode === 'health_clinic' && (
+        <HealthClinicView state={state} onUpdateState={setState} />
       )}
 
       {mode === 'studio_packs' && (

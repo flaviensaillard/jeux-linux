@@ -5,6 +5,7 @@ import {
   Flame,
   Gavel,
   HeartHandshake,
+  HeartPulse,
   Shield,
   Shirt,
   Sparkles,
@@ -98,6 +99,15 @@ export const ClubHubView: React.FC<Props> = ({ state, onNavigate }) => {
       icon: Briefcase,
       accent: 'border-fuchsia-500/40 bg-fuchsia-500/10',
       bg: '/assets/club/bg/office.webp',
+    },
+    {
+      mode: 'health_clinic',
+      title: 'Infirmerie, Grossesses & Congés',
+      subtitle:
+        'Contraception, grossesses (10j), lactation, choix pour les bébés, dépistage MST et congés.',
+      badge: 'Santé',
+      icon: HeartPulse,
+      accent: 'border-emerald-500/40 bg-emerald-500/10',
     },
   ];
 

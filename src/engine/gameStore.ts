@@ -2,6 +2,7 @@ import { INITIAL_MISSIONS, INVESTMENTS } from '../data/clubCatalog';
 import { ACADEMY_RULES, ACADEMY_SPONSORS } from '../data/academyCatalog';
 import { createInitialGirls } from '../data/girlsDatabase';
 import { computeClubStatsFromAcademy, ensureGirlDefaults } from './statBridge';
+import { processDailyHealthAndLeave } from './healthSystem';
 import type { DayPhase, GameNotification, UnifiedGameState, UnifiedGirl } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'corrupted_club_unified_saves_v1';
@@ -44,6 +45,7 @@ export function createInitialGameState(): UnifiedGameState {
     personalImprovementLevels: {},
     activeInvestmentIds: [],
     missions: INITIAL_MISSIONS.map((m) => ({ ...m })),
+    pendingBirths: [],
     conflicts: [],
     complaints: [],
     lawsuits: [],
@@ -89,6 +91,7 @@ export function migrateGameState(raw: Partial<UnifiedGameState>): UnifiedGameSta
     ...raw,
     version: '1.1.0',
     legalRisk: raw.legalRisk ?? 0,
+    pendingBirths: Array.isArray(raw.pendingBirths) ? raw.pendingBirths : [],
     conflicts: Array.isArray(raw.conflicts) ? raw.conflicts : [],
     complaints: Array.isArray(raw.complaints) ? raw.complaints : [],
     lawsuits: Array.isArray(raw.lawsuits) ? raw.lawsuits : [],
@@ -290,7 +293,7 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
 
   const netMoney = academyIncome + sponsorIncome + invIncome + backOfficeBonusMoney - crimeFees - ruleFees;
 
-  return {
+  const preHealthState: UnifiedGameState = {
     ...state,
     day: nextDay,
     phase: 'morning',
@@ -300,11 +303,32 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
     connection: state.connection + backOfficeCon,
     ptaSuspicion: nextSuspicion,
     girls,
-    notifications: addNotification(
-      { ...state, day: nextDay, phase: 'morning' },
-      'synergy',
-      `Jour ${nextDay} — Bilan : ${netMoney >= 0 ? '+' : ''}${netMoney}$ (Scolarité +${academyIncome}$, Sponsors +${sponsorIncome}$, Invest. +${invIncome}$, BackOffice +${backOfficeBonusMoney}$, Frais -${crimeFees + ruleFees}$).`,
-    ),
+  };
+
+  const healthOutcome = processDailyHealthAndLeave(preHealthState, state.pendingBirths ?? []);
+  const finalState: UnifiedGameState = {
+    ...healthOutcome.state,
+    pendingBirths: healthOutcome.newBirths,
+  };
+
+  const healthPart = healthOutcome.dailyHealthCost > 0 ? `, Santé/Nurserie -${healthOutcome.dailyHealthCost}$` : '';
+  const extraNotices = healthOutcome.notices.slice(0, 3).map((msg, i) => ({
+    id: `health-${Date.now()}-${i}`,
+    time: `J${nextDay} · Matin`,
+    type: 'info' as const,
+    message: msg,
+  }));
+
+  return {
+    ...finalState,
+    notifications: [
+      ...extraNotices,
+      ...addNotification(
+        finalState,
+        'synergy',
+        `Jour ${nextDay} — Bilan : ${netMoney >= 0 ? '+' : ''}${netMoney}$ (Scolarité +${academyIncome}$, Sponsors +${sponsorIncome}$, Invest. +${invIncome}$, BackOffice +${backOfficeBonusMoney}$, Frais -${crimeFees + ruleFees}$${healthPart}).`,
+      ),
+    ].slice(0, 40),
   };
 }
 

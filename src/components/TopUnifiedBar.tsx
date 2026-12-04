@@ -9,6 +9,7 @@ import {
   FolderCog,
   GraduationCap,
   HeartHandshake,
+  HeartPulse,
   Home,
   Layers,
   ShieldAlert,
@@ -46,6 +47,9 @@ export const TopUnifiedBar: React.FC<Props> = ({
   const academyCount = state.girls.filter((g) => g.stage === 'academy').length;
   const alumniCount = state.girls.filter((g) => g.stage === 'alumni').length;
   const clubCount = state.girls.filter((g) => g.stage === 'club').length;
+  const medicalAlerts = state.girls.filter(
+    (g) => g.health.stis.some((s) => s.detected) || g.health.isPregnant,
+  ).length;
 
   const isAcademySection = mode.startsWith('academy_');
   const isClubSection = mode.startsWith('club_');
@@ -137,6 +141,18 @@ export const TopUnifiedBar: React.FC<Props> = ({
           <div className="mx-1 h-5 w-px bg-white/10" />
 
           {/* Outils Unifiés */}
+          <button
+            onClick={() => onNavigate('health_clinic')}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              mode === 'health_clinic'
+                ? 'bg-emerald-400 text-slate-950'
+                : 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+            }`}
+          >
+            <HeartPulse className="h-3.5 w-3.5" />
+            <span>Santé{medicalAlerts > 0 ? ` (${medicalAlerts})` : ''}</span>
+          </button>
+
           <button
             onClick={() => onNavigate('studio_packs')}
             className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${

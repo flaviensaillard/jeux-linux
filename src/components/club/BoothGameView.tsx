@@ -12,9 +12,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { CLUB_COSTUMES, CLUB_POLICIES } from '../../data/clubCatalog';
-import { resolveLocalVideoUrl } from '../../engine/gameStore';
+import { addNotification, resolveLocalVideoUrl, updateMissions } from '../../engine/gameStore';
+import { PREGNANCY_DURATION_DAYS, resolveBoothMedicalOutcome } from '../../engine/healthSystem';
 import { getPortraitForOpenness } from '../../engine/statBridge';
-import { updateMissions } from '../../engine/gameStore';
 import type {
   BoothClient,
   BoothSlot,
@@ -75,6 +75,11 @@ function generateClient(state: UnifiedGameState): BoothClient {
   else if (roll > 0.9) type = 'POLICE';
   else if (roll > 0.84) type = 'GROUP';
 
+  const hasPregnantAtClub = state.girls.some((g) => g.stage === 'club' && g.health.isPregnant);
+  const hasLactatingAtClub = state.girls.some((g) => g.stage === 'club' && g.health.isLactating);
+  const prefersPregnant = Math.random() < (hasPregnantAtClub ? 0.28 : 0.12);
+  const prefersLactating = !prefersPregnant && Math.random() < (hasLactatingAtClub ? 0.28 : 0.12);
+
   const typeMult = type === 'MAFIA' ? 1.5 : type === 'VIP' ? 1.35 : type === 'GROUP' ? 1.6 : 1;
   return {
     id: `cl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -84,6 +89,8 @@ function generateClient(state: UnifiedGameState): BoothClient {
     desiredActLabel: chosenPolicy.name,
     desiredFinisher: chosenFinisher,
     preferredHair: Math.random() > 0.5 ? (Math.random() > 0.5 ? 'BLOND' : 'BRUNETTE') : undefined,
+    prefersPregnant,
+    prefersLactating,
     patience: 100,
     happiness: 65,
     basePayout: Math.round((140 + chosenPolicy.minOpenness * 3.5) * typeMult),
@@ -92,7 +99,9 @@ function generateClient(state: UnifiedGameState): BoothClient {
 
 export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigate }) => {
   const boothCount = Math.min(6, 2 + (state.improvementLevels.new_booths ?? 0));
-  const clubGirls = state.girls.filter((g) => g.stage === 'club' && g.backOfficeRole === 'none');
+  const clubGirls = state.girls.filter(
+    (g) => g.stage === 'club' && g.backOfficeRole === 'none' && !g.leave.onLeave,
+  );
 
   const [booths, setBooths] = useState<BoothSlot[]>(() =>
     Array.from({ length: boothCount }, (_, idx) => ({
@@ -312,37 +321,52 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
       ),
     );
 
+    const fetishMatch =
+      (booth.client.prefersPregnant && girl.health.isPregnant) ||
+      (booth.client.prefersLactating && girl.health.isLactating);
+    const fetishMul = fetishMatch ? 1.65 : 1;
+
     const happinessFactor = 0.7 + booth.client.happiness / 150;
     const payout = Math.round(
       (booth.client.basePayout + (matchedFav ? meta.bonus : Math.round(meta.bonus * 0.45))) *
         happinessFactor *
-        earningsMul,
+        earningsMul *
+        fetishMul,
     );
-    const repGain = Math.round((matchedFav ? 2 : 1) * repMul);
+    const repGain = Math.round((matchedFav ? 2 : 1) * repMul + (fetishMatch ? 1 : 0));
     const infGain = booth.client.type === 'VIP' || booth.client.type === 'MAFIA' ? 1 : 0;
     const opennessGain = matchedFav ? 2 : 1;
+
+    const medical = resolveBoothMedicalOutcome(
+      girl,
+      finisher,
+      state.improvementLevels.security ?? 0,
+      state.day,
+      `${booth.client.name} (${booth.client.type})`,
+    );
 
     onUpdateState((prev) => {
       const nextGirls = prev.girls.map((g) => {
         if (g.id !== girl.id) return g;
         return {
-          ...g,
+          ...medical.girl,
           club: {
-            ...g.club,
-            openness: Math.min(100, g.club.openness + opennessGain),
-            energy: Math.max(0, g.club.energy - energyCost),
-            moneyEarned: g.club.moneyEarned + payout,
-            clientsServed: g.club.clientsServed + 1,
+            ...medical.girl.club,
+            openness: Math.min(100, medical.girl.club.openness + opennessGain),
+            energy: Math.max(0, medical.girl.club.energy - energyCost),
+            moneyEarned: medical.girl.club.moneyEarned + payout,
+            clientsServed: medical.girl.club.clientsServed + 1,
           },
         };
       });
 
-      const updated: UnifiedGameState = {
+      let updated: UnifiedGameState = {
         ...prev,
         money: prev.money + payout,
         reputation: prev.reputation + repGain,
         influence: prev.influence + infGain,
         assistantPoints: prev.assistantPoints + (matchedFav ? 2 : 1),
+        legalRisk: medical.clientExposedToSti ? Math.min(100, prev.legalRisk + 12) : prev.legalRisk,
         girls: nextGirls,
         stats: {
           ...prev.stats,
@@ -350,6 +374,16 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
           totalClubEarnings: prev.stats.totalClubEarnings + payout,
         },
       };
+      if (medical.clientExposedToSti) {
+        updated = {
+          ...updated,
+          notifications: addNotification(
+            updated,
+            'warning',
+            `Incident sanitaire : un client s'est plaint après un rapport non protégé avec ${girl.firstName} (+12% Risque juridique). Passe à l'Infirmerie !`,
+          ),
+        };
+      }
       return updateMissions(updated, 'serve_clients', 1);
     });
 
@@ -358,7 +392,7 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
     setShiftLog(
       `Cabine #${boothNumber} terminée : ${girl.firstName} gagne +${payout}$${
         matchedFav ? ' (Finisher Favori !)' : ''
-      }, +${repGain} Rep, +${opennessGain} Ouverture !`,
+      }${fetishMatch ? ' (Bonus Client Enceinte/Lactation +65% !)' : ''}, +${repGain} Rep, +${opennessGain} Ouverture !`,
     );
 
     setBooths((prev) =>
@@ -480,11 +514,23 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
                     <div className="min-w-0 flex-1 text-xs">
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate font-bold text-white">{g.fullName}</span>
-                        {g.alumniDiscountApplied && (
-                          <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                            Diplômée
-                          </span>
-                        )}
+                        <div className="flex gap-1">
+                          {g.health.isPregnant && g.health.pregnancyConfirmed && (
+                            <span className="rounded bg-pink-500/25 px-1.5 py-0.5 text-[9px] font-bold text-pink-200">
+                              Enceinte J{g.health.pregnancyDay}/{PREGNANCY_DURATION_DAYS}
+                            </span>
+                          )}
+                          {g.health.isLactating && (
+                            <span className="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
+                              Lactation
+                            </span>
+                          )}
+                          {g.alumniDiscountApplied && (
+                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                              Diplômée
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-300">
                         <span className="text-fuchsia-300">Ouv. {g.club.openness}%</span>
@@ -580,6 +626,13 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
                         <div className="text-slate-400">
                           Finisher favori : {FINISHER_LABELS[booth.client.desiredFinisher].label}
                         </div>
+                        {(booth.client.prefersPregnant || booth.client.prefersLactating) && (
+                          <div className="inline-block rounded bg-pink-500/25 px-2 py-0.5 text-[10px] font-bold text-pink-200">
+                            {booth.client.prefersPregnant
+                              ? 'Recherche : Fille Enceinte (+65% gains)'
+                              : 'Recherche : Lactation (+65% gains)'}
+                          </div>
+                        )}
                         <div className="text-emerald-300 font-semibold">
                           Gain estimé : ~{booth.client.basePayout} $
                         </div>

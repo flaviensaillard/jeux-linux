@@ -1,5 +1,6 @@
 import React from 'react';
-import { BookOpen, Briefcase, CalendarClock } from 'lucide-react';
+import { BookOpen, Briefcase, CalendarClock, CalendarOff, HeartPulse } from 'lucide-react';
+import { LEAVE_REASON_LABELS, PREGNANCY_DURATION_DAYS } from '../../engine/healthSystem';
 import { getPortraitForOpenness } from '../../engine/statBridge';
 import type { BackOfficeRole, GameMode, ScheduleSlot, UnifiedGameState } from '../../types/game';
 
@@ -83,12 +84,21 @@ export const PlanningBackOfficeView: React.FC<Props> = ({ state, onUpdateState, 
             qu’elle est au bureau). Leçons disponibles par fille aujourd’hui : {maxLessonsPerDay}.
           </p>
         </div>
-        <button
-          onClick={() => onNavigate('club_hub')}
-          className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
-        >
-          Retour Hub
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => onNavigate('health_clinic')}
+            className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+          >
+            <HeartPulse className="h-4 w-4" />
+            Infirmerie & Congés
+          </button>
+          <button
+            onClick={() => onNavigate('club_hub')}
+            className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-white/10"
+          >
+            Retour Hub
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -101,8 +111,25 @@ export const PlanningBackOfficeView: React.FC<Props> = ({ state, onUpdateState, 
                 className="h-20 w-16 rounded-xl object-cover object-top"
               />
               <div className="flex-1 text-xs">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-white">{g.fullName}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h3 className="text-base font-bold text-white">{g.fullName}</h3>
+                    {g.health.isPregnant && g.health.pregnancyConfirmed && (
+                      <span className="rounded-full bg-pink-500/25 px-2 py-0.5 text-[10px] font-bold text-pink-200">
+                        Enceinte J{g.health.pregnancyDay}/{PREGNANCY_DURATION_DAYS}
+                      </span>
+                    )}
+                    {g.health.isLactating && (
+                      <span className="rounded-full bg-sky-500/25 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                        Lactation ({g.health.lactationDaysLeft}j)
+                      </span>
+                    )}
+                    {g.leave.onLeave && (
+                      <span className="rounded-full bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                        En congé ({g.leave.daysRemaining}j)
+                      </span>
+                    )}
+                  </div>
                   <span className="text-emerald-300 font-bold">Énergie {g.club.energy}%</span>
                 </div>
                 <div className="text-slate-400 mt-0.5">
@@ -111,6 +138,46 @@ export const PlanningBackOfficeView: React.FC<Props> = ({ state, onUpdateState, 
                 </div>
               </div>
             </div>
+
+            {g.leave.onLeave && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <span>
+                  <CalendarOff className="mr-1 inline h-3.5 w-3.5" />
+                  {g.leave.reason ? LEAVE_REASON_LABELS[g.leave.reason] : 'En congé'} ·{' '}
+                  {g.leave.daysRemaining} jour(s) restant(s)
+                </span>
+                <div className="flex gap-2">
+                  {g.backOfficeRole !== 'none' && (
+                    <button
+                      onClick={() => {
+                        const replacement = clubGirls.find(
+                          (other) => other.id !== g.id && !other.leave.onLeave && other.backOfficeRole === 'none',
+                        );
+                        if (replacement) setBackOfficeRole(replacement.id, g.backOfficeRole);
+                      }}
+                      className="rounded-lg bg-sky-500 px-2.5 py-1 font-bold text-slate-950"
+                    >
+                      Remplacer au Back Office
+                    </button>
+                  )}
+                  <button
+                    onClick={() =>
+                      onUpdateState((prev) => ({
+                        ...prev,
+                        girls: prev.girls.map((girl) =>
+                          girl.id === g.id
+                            ? { ...girl, leave: { onLeave: false, daysRemaining: 0, paid: true } }
+                            : girl,
+                        ),
+                      }))
+                    }
+                    className="rounded-lg bg-amber-400 px-2.5 py-1 font-bold text-slate-950"
+                  >
+                    Rappeler
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Planning Matin / Soir / Nuit */}
             <div className="grid grid-cols-3 gap-2 text-xs">
@@ -150,13 +217,34 @@ export const PlanningBackOfficeView: React.FC<Props> = ({ state, onUpdateState, 
               </div>
 
               <button
-                disabled={g.lessonsTakenToday >= maxLessonsPerDay || state.money < 180}
+                disabled={g.lessonsTakenToday >= maxLessonsPerDay || state.money < 180 || g.leave.onLeave}
                 onClick={() => giveLesson(g.id)}
                 className="flex items-center gap-1.5 rounded-xl bg-fuchsia-500 px-3 py-1.5 font-bold text-white hover:bg-fuchsia-400 disabled:opacity-40"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 Leçon privée (180 $) [{g.lessonsTakenToday}/{maxLessonsPerDay}]
               </button>
+
+              {!g.leave.onLeave && (
+                <button
+                  onClick={() =>
+                    onUpdateState((prev) => ({
+                      ...prev,
+                      girls: prev.girls.map((girl) =>
+                        girl.id === g.id
+                          ? {
+                              ...girl,
+                              leave: { onLeave: true, reason: 'rest', daysRemaining: 2, paid: true },
+                            }
+                          : girl,
+                      ),
+                    }))
+                  }
+                  className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 font-semibold text-slate-300 hover:bg-white/10"
+                >
+                  Mettre en repos (2j)
+                </button>
+              )}
             </div>
           </div>
         ))}

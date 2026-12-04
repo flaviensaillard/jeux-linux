@@ -15,6 +15,7 @@ export type GameMode =
   | 'club_crime'
   | 'club_wardrobe'
   | 'club_assistant'
+  | 'health_clinic'
   | 'studio_packs'
   | 'gallery_settings';
 
@@ -50,6 +51,13 @@ export interface BabyRecord {
   careOption: BabyCareOption;
   guardianName?: string; // ex: 'Cherie Deville' si confié aux mères
   dailyCost: number;
+}
+
+export interface PendingBirth {
+  girlId: string;
+  girlName: string;
+  fatherLabel: string;
+  birthDay: number;
 }
 
 export interface StiInfection {
@@ -526,6 +534,7 @@ export interface UnifiedGameState {
   activeInvestmentIds: string[];
   missions: Mission[];
   // Systèmes étendus (Phase 1 -> 6)
+  pendingBirths: PendingBirth[];
   conflicts: GirlConflict[];
   complaints: ClientComplaint[];
   lawsuits: Lawsuit[];
