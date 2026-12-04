@@ -19,18 +19,19 @@ screen player_hud(active_tab="map"):
 
             hbox:
                 xalign 1.0
-                spacing 8
+                spacing 6
                 yalign 0.5
-                textbutton "🗺 Carte" action Show("city_map_screen") style ("game_pill" if active_tab != "map" else "button") text_size 18
-                textbutton "🎓 Bureau" action Show("academy_office_screen") style ("game_pill" if active_tab != "academy" else "button") text_size 18
-                textbutton "🏫 Classe" action Show("classroom_picker_screen") style ("game_pill" if active_tab != "classroom" else "button") text_size 18
-                textbutton "🥂 Club" action Show("club_hub_screen") style ("game_pill" if active_tab != "club" else "button") text_size 18
-                textbutton "🔥 Cabines" action Show("club_booths_screen") style ("game_pill" if active_tab != "booths" else "button") text_size 18
-                textbutton "🏥 Santé" action Show("health_clinic_screen") style ("game_pill" if active_tab != "health" else "button") text_size 18
-                textbutton "⚖ Litiges" action Show("social_legal_screen") style ("game_pill" if active_tab != "legal" else "button") text_size 18
-                textbutton "💬 Parler" action Show("ai_chat_picker_screen") style ("game_pill" if active_tab != "chat" else "button") text_size 18
-                textbutton "⏭ Phase" action [Function(advance_phase_step), If(pending_birth_girl_id, true=Jump("vn_birth_choice"))] style "game_pill" text_size 18
-                textbutton "⚡ Cheat" action Show("cheat_console_screen") style "game_pill" text_size 18
+                textbutton "🗺 Carte" action [SetVariable("current_screen_name", "city_map_screen"), Return()] style ("game_pill" if active_tab != "map" else "button") text_size 17
+                textbutton "🎓 Bureau" action [SetVariable("current_screen_name", "academy_office_screen"), Return()] style ("game_pill" if active_tab != "academy" else "button") text_size 17
+                textbutton "🏫 Classe" action [SetVariable("current_screen_name", "classroom_screen"), Return()] style ("game_pill" if active_tab != "classroom" else "button") text_size 17
+                textbutton "🥂 Club" action [SetVariable("current_screen_name", "club_hub_screen"), Return()] style ("game_pill" if active_tab != "club" else "button") text_size 17
+                textbutton "🔥 Cabines" action [SetVariable("current_screen_name", "club_booths_screen"), Return()] style ("game_pill" if active_tab != "booths" else "button") text_size 17
+                textbutton "🏥 Santé" action [SetVariable("current_screen_name", "health_clinic_screen"), Return()] style ("game_pill" if active_tab != "health" else "button") text_size 17
+                textbutton "⚖ Litiges" action [SetVariable("current_screen_name", "social_legal_screen"), Return()] style ("game_pill" if active_tab != "legal" else "button") text_size 17
+                textbutton "💬 Parler" action [SetVariable("current_screen_name", "ai_chat_picker_screen"), Return()] style ("game_pill" if active_tab != "chat" else "button") text_size 17
+                textbutton "📦 Packs" action [SetVariable("current_screen_name", "packs_manager_screen"), Return()] style ("game_pill" if active_tab != "packs" else "button") text_size 17
+                textbutton "⏭ Phase" action [Function(advance_phase_step), If(pending_birth_girl_id, true=Jump("vn_birth_choice"))] style "game_pill" text_size 17
+                textbutton "⚡ Cheat" action Show("cheat_console_screen") style "game_pill" text_size 17
 
 ## 1. CARTE DE LA VILLE INTERACTIVE (avec vraies icônes visibles)
 screen city_map_screen():
@@ -72,7 +73,7 @@ screen city_map_screen():
         hover_background Solid("#0284c7f5")
         padding (18, 10)
         hovered SetVariable("hovered_tip", "Salle de Classe — Faire cours et passer les examens privés.")
-        action Show("classroom_picker_screen")
+        action [SetVariable("current_screen_name", "classroom_screen"), Return()]
         text "🏫 Salle de Classe (Cours)" size 20 bold True color "#ffffff"
 
     ## Entrée directe Venus's Club sur la carte
@@ -85,7 +86,7 @@ screen city_map_screen():
         hover_background Solid("#e11d48f5")
         padding (20, 12)
         hovered SetVariable("hovered_tip", "Venus's Club — Gérer les cabines, recruter et parler avec Nicole.")
-        action Show("club_hub_screen")
+        action [SetVariable("current_screen_name", "club_hub_screen"), Return()]
         hbox:
             spacing 12
             yalign 0.5
@@ -125,7 +126,7 @@ screen academy_office_screen():
 
             button:
                 xfill True
-                action Show("classroom_picker_screen")
+                action [SetVariable("current_screen_name", "classroom_screen"), Return()]
                 hbox:
                     spacing 12
                     add "academy/icons/pc_class_assignment.webp" xsize 48 ysize 48
@@ -133,7 +134,7 @@ screen academy_office_screen():
 
             button:
                 xfill True
-                action Show("academy_office_screen")
+                action [SetVariable("current_screen_name", "academy_office_screen"), Return()]
                 hbox:
                     spacing 12
                     add "academy/icons/pc_student.webp" xsize 48 ysize 48
@@ -157,11 +158,19 @@ screen academy_office_screen():
 
             button:
                 xfill True
-                action Show("health_clinic_screen")
+                action [SetVariable("current_screen_name", "health_clinic_screen"), Return()]
                 hbox:
                     spacing 12
                     add "academy/icons/pc_player_stats.webp" xsize 48 ysize 48
                     text "Infirmerie & Congés" yalign 0.5 size 20 bold True
+
+            button:
+                xfill True
+                action [SetVariable("current_screen_name", "packs_manager_screen"), Return()]
+                hbox:
+                    spacing 12
+                    add "academy/icons/pc_student_application.webp" xsize 48 ysize 48
+                    text "Mods & GirlPacks" yalign 0.5 size 20 bold True
 
             null height 16
             text "Astuce : Dès 55% Notes, 35% Corruption et 2 examens, une élève peut être diplômée vers le Venus's Club !" size 17 color "#fde047"
@@ -241,13 +250,13 @@ screen club_hub_screen():
                         $ alum_count = len([g for g in girls if g["stage"] == "alumni"])
                         text "HALL DU VENUS'S CLUB" size 26 bold True color "#fb7185"
                         text "[len(club_girls)] hôtesses actives · [booth_count] cabines · [alum_count] diplômées prêtes" size 19 color "#e2e8f0"
-                textbutton "🔥 OUVRIR LES CABINES" action Show("club_booths_screen") xalign 1.0 text_size 22
+                textbutton "🔥 OUVRIR LES CABINES" action [SetVariable("current_screen_name", "club_booths_screen"), Return()] xalign 1.0 text_size 22
 
         grid 3 2 spacing 18:
             button:
                 xsize 445
                 ysize 170
-                action Show("club_booths_screen")
+                action [SetVariable("current_screen_name", "club_booths_screen"), Return()]
                 vbox:
                     spacing 8
                     text "🔥 Salle des Cabines ([booth_count])" size 24 bold True color "#fb7185"
@@ -255,7 +264,7 @@ screen club_hub_screen():
             button:
                 xsize 445
                 ysize 170
-                action Show("club_recruitment_screen")
+                action [SetVariable("current_screen_name", "club_recruitment_screen"), Return()]
                 vbox:
                     spacing 8
                     text "🤝 Recrutement & Diplômées" size 24 bold True color "#fbbf24"
@@ -263,7 +272,7 @@ screen club_hub_screen():
             button:
                 xsize 445
                 ysize 170
-                action Show("club_policies_screen")
+                action [SetVariable("current_screen_name", "club_policies_screen"), Return()]
                 vbox:
                     spacing 8
                     text "📜 Politiques & Travaux" size 24 bold True color "#c084fc"
@@ -271,7 +280,7 @@ screen club_hub_screen():
             button:
                 xsize 445
                 ysize 170
-                action Show("health_clinic_screen")
+                action [SetVariable("current_screen_name", "health_clinic_screen"), Return()]
                 vbox:
                     spacing 8
                     text "🏥 Infirmerie & Grossesses" size 24 bold True color "#34d399"
@@ -279,7 +288,7 @@ screen club_hub_screen():
             button:
                 xsize 445
                 ysize 170
-                action Show("social_legal_screen")
+                action [SetVariable("current_screen_name", "social_legal_screen"), Return()]
                 vbox:
                     spacing 8
                     text "⚖ Conflits & Litiges" size 24 bold True color "#fb923c"
@@ -287,7 +296,7 @@ screen club_hub_screen():
             button:
                 xsize 445
                 ysize 170
-                action Jump("vn_ai_chat_pick")
+                action [SetVariable("current_screen_name", "ai_chat_picker_screen"), Return()]
                 vbox:
                     spacing 8
                     text "💬 Salon Privé IA (Ollama)" size 24 bold True color "#38bdf8"
@@ -439,7 +448,7 @@ screen club_recruitment_screen():
             hbox:
                 xfill True
                 text "RECRUTEMENT DU VENUS'S CLUB (Diplômées & Filles disponibles)" size 26 bold True color "#fbbf24"
-                textbutton "← Retour Club" action Show("club_hub_screen") xalign 1.0 text_size 18
+                textbutton "← Retour Club" action [SetVariable("current_screen_name", "club_hub_screen"), Return()] xalign 1.0 text_size 18
             viewport:
                 ysize 800
                 scrollbars "vertical"
@@ -489,7 +498,7 @@ screen club_policies_screen():
             hbox:
                 xfill True
                 text "POLITIQUES DU VENUS'S CLUB" size 26 bold True color "#c084fc"
-                textbutton "← Retour Club" action Show("club_hub_screen") xalign 1.0 text_size 18
+                textbutton "← Retour Club" action [SetVariable("current_screen_name", "club_hub_screen"), Return()] xalign 1.0 text_size 18
             grid 2 3 spacing 18:
                 for pol in CLUB_POLICIES_LIST:
                     $ is_on = pol["id"] in unlocked_policies
@@ -626,50 +635,72 @@ screen cheat_console_screen():
                 textbutton "6 Cabines Max" action [SetVariable("booth_count", 6), SetVariable("booths", spawn_booth_clients(6))] xfill True
                 textbutton "Soigner toutes MST" action Function(lambda: [g.update({"sti": False}) for g in girls]) xfill True
 
-## 10. SALLE DE CLASSE : CHOIX DE L'ÉLÈVE POUR FAIRE COURS / EXAMEN
-screen classroom_picker_screen():
+## 10. SALLE DE CLASSE VIVANTE : ÉLÈVES PRÉSENTES + COURS COLLECTIF + EXAMEN INDIVIDUEL
+screen classroom_screen():
     tag game_screen
     add Solid("#050811")
     add "academy/bg/classroom.webp" xsize 1920 ysize 1080 fit "cover"
-    add Solid("#05081199")
     use player_hud("classroom")
 
+    $ class_girls = [g for g in girls if g["stage"] in ("academy", "mother", "street")]
+    $ if not class_girls: class_girls = list(girls)
+    $ total_pages = max(1, (len(class_girls) + 5) // 6)
+    $ safe_page = min(class_page, total_pages - 1)
+    $ page_girls = class_girls[safe_page * 6 : safe_page * 6 + 6]
+
+    ## Barre supérieure de la Salle de Classe
     frame:
-        xpos 50
-        ypos 100
-        xsize 1820
-        ysize 930
-        background Solid("#090d16e8")
-        padding (28, 24)
-        vbox:
-            spacing 16
+        xpos 40
+        ypos 88
+        xsize 1840
+        background Solid("#090d16d9")
+        padding (22, 14)
+        hbox:
+            xfill True
+            yalign 0.5
+            vbox:
+                text "🏫 SALLE DE CLASSE ([len(class_girls)] élèves & mères présentes)" size 24 bold True color "#38bdf8"
+                text "Clique sur une élève pour un cours particulier / examen, ou lance le cours magistral." size 17 color "#e2e8f0"
             hbox:
-                xfill True
-                text "🏫 SALLE DE CLASSE — Choisis avec qui faire cours / examen" size 26 bold True color "#38bdf8"
-                textbutton "← Retour Bureau" action Show("academy_office_screen") xalign 1.0 text_size 18
-            viewport:
-                ysize 800
-                scrollbars "vertical"
-                mousewheel True
-                $ class_girls = [g for g in girls if g["stage"] in ("academy", "mother", "street", "alumni")]
-                grid 4 max(1, (len(class_girls) + 3) // 4) spacing 16:
-                    for g in class_girls:
-                        button:
-                            xsize 420
-                            ysize 240
-                            action [SetVariable("selected_girl_id", g["id"]), Jump("vn_exam_scene")]
-                            hbox:
-                                spacing 14
-                                add get_girl_portrait(g, "academy") xsize 120 ysize 205 fit "contain"
-                                vbox:
-                                    spacing 6
-                                    text g["fullName"] size 21 bold True color "#ffffff"
-                                    text "Notes [g['grades']]/100" size 17 color "#38bdf8"
-                                    text "Corrup [g['corruption']]/100" size 17 color "#fb7185"
-                                    text "Obéiss [g['obedience']]/100" size 17 color "#34d399"
-                                    text "Examens : [g['examsTaken']]" size 16 color "#fde047"
-                    for _p in range((4 - len(class_girls) % 4) % 4):
-                        null
+                xalign 1.0
+                spacing 12
+                yalign 0.5
+                if total_pages > 1:
+                    textbutton "◀ Page" action SetVariable("class_page", max(0, safe_page - 1)) text_size 17
+                    text "[safe_page + 1]/[total_pages]" yalign 0.5 size 18 color "#cbd5e1"
+                    textbutton "Page ▶" action SetVariable("class_page", min(total_pages - 1, safe_page + 1)) text_size 17
+                textbutton "📚 Faire le Cours du Jour (Toute la classe)" action Jump("vn_group_lesson") text_size 19
+                textbutton "← Bureau" action [SetVariable("current_screen_name", "academy_office_screen"), Return()] text_size 18
+
+    ## Élèves directement présentes debout devant la classe !
+    hbox:
+        xalign 0.5
+        ypos 220
+        spacing 22
+        for g in page_girls:
+            button:
+                xsize 285
+                ysize 760
+                background Solid("#00000033")
+                hover_background Solid("#0ea5e955")
+                padding (8, 8)
+                action [SetVariable("selected_girl_id", g["id"]), Jump("vn_exam_scene")]
+                vbox:
+                    xalign 0.5
+                    spacing 8
+                    add get_girl_portrait(g, "academy") xalign 0.5 xsize 255 ysize 560 fit "contain"
+                    frame:
+                        xfill True
+                        background Solid("#090d16eb")
+                        padding (12, 10)
+                        vbox:
+                            spacing 4
+                            text g["fullName"] size 20 bold True color "#ffffff" xalign 0.5
+                            text "Notes [g['grades']]/100 · Corrup [g['corruption']]/100" size 15 color "#38bdf8" xalign 0.5
+                            if is_eligible_graduation(g):
+                                text "🎓 Prête pour le Diplôme !" size 15 bold True color "#34d399" xalign 0.5
+                            else:
+                                text "Cliquer pour faire cours →" size 14 color "#fde047" xalign 0.5
 
 ## 11. CHOIX DU PERSONNAGE POUR DISCUTER (SALON PRIVÉ)
 screen ai_chat_picker_screen():
@@ -690,8 +721,8 @@ screen ai_chat_picker_screen():
             spacing 16
             hbox:
                 xfill True
-                text "💬 SALON PRIVÉ — Choisis avec qui discuter (Ollama IA + Mémoire)" size 26 bold True color "#f472b6"
-                textbutton "🗺 Carte" action Show("city_map_screen") xalign 1.0 text_size 18
+                text "💬 SALON PRIVÉ — Choisis avec qui discuter ([len(girls)] personnages)" size 26 bold True color "#f472b6"
+                textbutton "🗺 Carte" action [SetVariable("current_screen_name", "city_map_screen"), Return()] xalign 1.0 text_size 18
             viewport:
                 ysize 800
                 scrollbars "vertical"
@@ -713,3 +744,56 @@ screen ai_chat_picker_screen():
                                     text "Messages : [len(g['chatHistory'])]" size 15 color "#c084fc"
                     for _p in range((4 - len(girls) % 4) % 4):
                         null
+
+## 12. GESTION DES GIRLPACKS & MODS EXTERNES
+screen packs_manager_screen():
+    tag game_screen
+    add Solid("#050811")
+    add "academy/bg/office.webp" xsize 1920 ysize 1080 fit "cover"
+    add Solid("#050811c0")
+    use player_hud("packs")
+
+    frame:
+        xpos 80
+        ypos 110
+        xsize 1760
+        ysize 900
+        background Solid("#090d16f0")
+        padding (36, 30)
+        vbox:
+            spacing 20
+            hbox:
+                xfill True
+                text "📦 GIRLPACKS VENUS'S CLUB & MODS CORRUPTED-MODS.ACADEMY" size 26 bold True color "#fde047"
+                textbutton "🔄 Recharger mes Packs maintenant" action [Function(sync_girls_from_disk), Notify("Packs rechargés !")] xalign 1.0 text_size 18
+
+            text "Packs chargés : [pack_scan_summary['base']] de base · [pack_scan_summary['club_packs']] GirlPack(s) Club · [pack_scan_summary['academy_mods']] Mod(s) Academy" size 21 bold True color "#34d399"
+
+            grid 2 1 spacing 24:
+                frame:
+                    xsize 820
+                    ysize 520
+                    background Solid("#111827eb")
+                    padding (24, 20)
+                    vbox:
+                        spacing 12
+                        text "1. Où mettre tes GirlPacks Venus's Club" size 22 bold True color "#fb7185"
+                        text "Décompresse simplement chaque dossier de fille (ex: Coco Lovelock/, Elsa Jean/ contenant JSON_data/, images/, videos/) dans l'un de ces dossiers :" size 18 color "#e2e8f0"
+                        text "• Dossier du jeu : CorruptedClub_RenPy/girlpacks_club/" size 18 bold True color "#38bdf8"
+                        text "• Ou ton dossier d'origine : ~/Games/Club-liberté/Girlpacks/" size 18 color "#cbd5e1"
+                        text "Le jeu détecte automatiquement Preview.jpg, portrait*.png/webp, JSON_data et tes vidéos pour les rendre recrutables au Club." size 17 color "#94a3b8"
+
+                frame:
+                    xsize 820
+                    ysize 520
+                    background Solid("#111827eb")
+                    padding (24, 20)
+                    vbox:
+                        spacing 12
+                        text "2. Où mettre tes packs corrupted-mods.academy" size 22 bold True color "#38bdf8"
+                        text "Décompresse les archives téléchargées sur corrupted-mods.academy (contenant manifest.json, images et vidéos) dans l'un de ces dossiers :" size 18 color "#e2e8f0"
+                        text "• Dossier du jeu : CorruptedClub_RenPy/mods_academy/" size 18 bold True color "#38bdf8"
+                        text "• Ou directement dans : ~/Games/CorruptedSchool/downloaded_mods/" size 18 color "#cbd5e1"
+                        text "Le jeu scanne automatiquement manifest.json, ajoute les nouvelles élèves/mères en Salle de Classe et charge leurs vidéos locales." size 17 color "#94a3b8"
+
+            textbutton "← Retour à la Carte" action [SetVariable("current_screen_name", "city_map_screen"), Return()] text_size 20

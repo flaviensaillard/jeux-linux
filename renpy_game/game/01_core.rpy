@@ -187,6 +187,210 @@ init -1 python:
             return p[stage_key]
         return get_girl_portrait(g)
 
+    def _slugify(name):
+        s = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+        return s or "girl_pack"
+
+    def _link_ext_images(sub_name, src_dir):
+        if not os.path.isdir(src_dir):
+            return None
+        ext_root = os.path.join(config.gamedir, "images", "_ext")
+        try:
+            os.makedirs(ext_root, exist_ok=True)
+            link_path = os.path.join(ext_root, sub_name)
+            if os.path.islink(link_path) or os.path.exists(link_path):
+                try:
+                    os.unlink(link_path)
+                except Exception:
+                    pass
+            if not os.path.exists(link_path):
+                os.symlink(src_dir, link_path)
+            return "_ext/" + sub_name
+        except Exception:
+            return None
+
+    def _scan_club_girlpacks():
+        found = []
+        home = os.path.expanduser("~")
+        roots = [
+            os.path.join(config.basedir, "girlpacks_club"),
+            os.path.join(config.basedir, "Girlpacks"),
+            os.path.join(_repo_root(), "girlpacks_club"),
+            os.path.join(home, "Games", "Club-liberte", "Girlpacks"),
+            os.path.join(home, "Games", "Club-liberté", "Girlpacks"),
+            "/mnt/data/home-anonym/Téléchargements/Club-liberte/Girlpacks",
+            "/mnt/data/home-anonym/Téléchargements/Club-liberté/Girlpacks",
+        ]
+        seen_dirs = set()
+        img_exts = (".webp", ".png", ".jpg", ".jpeg")
+        for r in roots:
+            if not os.path.isdir(r):
+                continue
+            for folder in sorted(os.listdir(r)):
+                pdir = os.path.join(r, folder)
+                if not os.path.isdir(pdir) or pdir in seen_dirs:
+                    continue
+                seen_dirs.add(pdir)
+                desc = {}
+                jdir = os.path.join(pdir, "JSON_data")
+                if os.path.isdir(jdir):
+                    for fn in sorted(os.listdir(jdir)):
+                        if fn.lower().endswith(".json"):
+                            try:
+                                with open(os.path.join(jdir, fn), "r", encoding="utf-8", errors="ignore") as jf:
+                                    desc = json.load(jf)
+                                break
+                            except Exception:
+                                pass
+                name = desc.get("name") or folder
+                gid = _slugify(name)
+                rel_prefix = _link_ext_images("club_" + gid, pdir)
+                portraits = {}
+                if rel_prefix:
+                    idir = os.path.join(pdir, "images")
+                    if os.path.isdir(idir):
+                        for fn in os.listdir(idir):
+                            fl = fn.lower()
+                            if not fl.endswith(img_exts):
+                                continue
+                            stem = os.path.splitext(fl)[0]
+                            if stem in ("portrait", "portrait25", "portrait50", "portrait75", "portrait100"):
+                                portraits[stem] = rel_prefix + "/images/" + fn
+                    if "portrait" not in portraits:
+                        for root_w, _ds, fs in os.walk(pdir):
+                            for fn in sorted(fs):
+                                if fn.lower().endswith(img_exts) and "thumb" not in fn.lower():
+                                    rel = os.path.relpath(os.path.join(root_w, fn), pdir).replace("\\", "/")
+                                    portraits["portrait"] = rel_prefix + "/" + rel
+                                    break
+                            if "portrait" in portraits:
+                                break
+                found.append({
+                    "id": gid,
+                    "firstName": name.split(" ")[0],
+                    "fullName": name,
+                    "stage": "club_pool",
+                    "age": int(desc.get("age", 21) or 21),
+                    "height": int(desc.get("height", 166) or 166),
+                    "origin": "club_pack",
+                    "personality": "Recrue GirlPack Venus's Club (%s)" % folder,
+                    "portraits": portraits,
+                    "grades": 65, "corruption": 35, "affection": 30, "obedience": 30, "fear": 0, "naturism": 35,
+                    "examsTaken": 0, "graduated": False,
+                    "openness": int(desc.get("openness", 25) or 25),
+                    "energy": 100, "stamina": 85, "specialty": "foreplay", "alumniDiscount": False,
+                    "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
+                    "chatHistory": [], "lifeEvents": ["GirlPack Club importé (%s)" % folder], "promises": [],
+                    "_ext_video_dir": os.path.join(pdir, "videos"),
+                })
+        return found
+
+    def _scan_academy_mods():
+        found = []
+        home = os.path.expanduser("~")
+        roots = [
+            os.path.join(config.basedir, "mods_academy"),
+            os.path.join(config.basedir, "downloaded_mods"),
+            os.path.join(_repo_root(), "mods_academy"),
+            os.path.join(home, "Games", "CorruptedSchool", "downloaded_mods"),
+            os.path.join(home, "Games", "CorruptedSchool", "game", "mods"),
+            os.path.join(home, "Games", "CorruptedSchool", "game", "girls"),
+            os.path.join(home, "Games", "CorruptedSchool", "game", "mothers"),
+        ]
+        seen_manifests = set()
+        img_exts = (".webp", ".png", ".jpg", ".jpeg")
+        for r in roots:
+            if not os.path.isdir(r):
+                continue
+            for root_w, _ds, files in os.walk(r):
+                if "manifest.json" not in files:
+                    continue
+                mpath = os.path.join(root_w, "manifest.json")
+                if mpath in seen_manifests:
+                    continue
+                seen_manifests.add(mpath)
+                try:
+                    with open(mpath, "r", encoding="utf-8", errors="ignore") as mf:
+                        m = json.load(mf)
+                except Exception:
+                    m = {}
+                mod_type = str(m.get("type", "")).lower()
+                if mod_type and mod_type not in ("girl", "student", "mother", "character", ""):
+                    continue
+                raw_name = m.get("character_name") or m.get("name") or os.path.basename(root_w)
+                gid = _slugify(m.get("character_id") or m.get("id") or raw_name)
+                rel_prefix = _link_ext_images("acad_" + gid, root_w)
+                portraits = {}
+                if rel_prefix:
+                    for rw2, _ds2, fs2 in os.walk(root_w):
+                        for fn in sorted(fs2):
+                            fl = fn.lower()
+                            if not fl.endswith(img_exts):
+                                continue
+                            rel = os.path.relpath(os.path.join(rw2, fn), root_w).replace("\\", "/")
+                            for key in ("clothed", "bikini", "underwear", "topless", "bare", "portrait"):
+                                if key in fl and key not in portraits:
+                                    portraits[key] = rel_prefix + "/" + rel
+                            if "clothed" not in portraits and "icon" not in fl:
+                                portraits.setdefault("fallback", rel_prefix + "/" + rel)
+                    if "clothed" not in portraits and "fallback" in portraits:
+                        portraits["clothed"] = portraits["fallback"]
+                if not portraits:
+                    continue
+                stage = "mother" if ("mother" in mod_type or "mothers" in root_w.lower()) else "academy"
+                found.append({
+                    "id": gid,
+                    "firstName": str(raw_name).split(" ")[0],
+                    "fullName": str(raw_name),
+                    "stage": stage,
+                    "age": int(m.get("age", 20) or 20),
+                    "height": int(m.get("height", 167) or 167),
+                    "origin": "academy_mod",
+                    "personality": m.get("description") or "Personnage importé depuis Corrupted-Mods Academy",
+                    "portraits": portraits,
+                    "grades": 60, "corruption": 20, "affection": 25, "obedience": 20, "fear": 5, "naturism": 15,
+                    "examsTaken": 0, "graduated": False,
+                    "openness": 20, "energy": 100, "stamina": 80, "specialty": "foreplay", "alumniDiscount": False,
+                    "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
+                    "chatHistory": [], "lifeEvents": ["Mod Corrupted Academy chargé"], "promises": [],
+                    "_ext_video_dir": root_w,
+                })
+        return found
+
+    def sync_girls_from_disk():
+        fresh = load_initial_girls()
+        ext_club = _scan_club_girlpacks()
+        ext_acad = _scan_academy_mods()
+        all_sources = fresh + ext_acad + ext_club
+
+        existing_map = {g["id"]: g for g in (store.girls or [])}
+        merged = list(store.girls or [])
+        added = 0
+        for src in all_sources:
+            gid = src["id"]
+            if gid in existing_map:
+                cur = existing_map[gid]
+                if src.get("portraits"):
+                    cur_p = cur.get("portraits") or {}
+                    for pk, pv in src["portraits"].items():
+                        if pv:
+                            cur_p[pk] = pv
+                    cur["portraits"] = cur_p
+                if src.get("_ext_video_dir"):
+                    cur["_ext_video_dir"] = src["_ext_video_dir"]
+            else:
+                merged.append(src)
+                existing_map[gid] = src
+                added += 1
+        store.girls = merged
+        store.pack_scan_summary = {
+            "base": len(fresh),
+            "club_packs": len(ext_club),
+            "academy_mods": len(ext_acad),
+            "added": added,
+        }
+        return store.pack_scan_summary
+
     def find_local_videos(g, direction="academy"):
         vids = []
         root = _repo_root()
@@ -195,6 +399,8 @@ init -1 python:
             os.path.join(root, "girlpacks", g["id"], "videos", direction),
             os.path.join(root, "girlpacks", g["id"], "videos"),
         ]
+        if g.get("_ext_video_dir"):
+            search_dirs.append(g["_ext_video_dir"])
         # Dossiers Linux Mint classiques s'ils existent
         home = os.path.expanduser("~")
         for base in [
@@ -449,3 +655,10 @@ default pending_birth_girl_id = None
 default babies_in_club = 0
 default babies_in_academy = 0
 default babies_adopted = 0
+default current_screen_name = "city_map_screen"
+default class_page = 0
+default pack_scan_summary = {"base": 0, "club_packs": 0, "academy_mods": 0, "added": 0}
+
+label after_load:
+    $ sync_girls_from_disk()
+    return

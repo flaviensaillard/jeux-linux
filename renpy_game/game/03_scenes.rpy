@@ -19,23 +19,68 @@ transform vn_girl_pos:
     fit "contain"
 
 label start:
+    $ sync_girls_from_disk()
+    $ current_screen_name = "city_map_screen"
     scene black
     show expression "academy/bg/city_map.webp" as bg at vn_bg_pos
     show expression "club/girls/nicole_aniston/portrait.webp" as char at vn_girl_pos with dissolve
     nicole "Bienvenue dans la version Ren'Py unifiée de Corrupted Academy & Venus's Club !"
-    nicole "Tes GirlPacks, les stats croisées, les cours en classe, les cabines, l'infirmerie et ton Ollama local fonctionnent directement ici."
+    nicole "Tes GirlPacks, les cours en classe, les cabines, l'infirmerie et ton Ollama local fonctionnent directement ici."
     hide char with dissolve
     jump hub_loop
 
 label hub_loop:
     while True:
-        call screen city_map_screen
+        $ renpy.call_screen(current_screen_name)
     return
+
+label vn_group_lesson:
+    $ _cls = [x for x in girls if x["stage"] in ("academy", "mother", "street")]
+    $ if not _cls: _cls = list(girls)
+    $ _lead = _cls[0]
+    $ _speaker_name = _lead["fullName"]
+    $ _pimg = get_girl_portrait(_lead, "academy")
+    scene black
+    show expression "academy/bg/classroom.webp" as bg at vn_bg_pos
+    show expression _pimg as char at vn_girl_pos with dissolve
+
+    narrator "Toutes les élèves ([len(_cls)] présentes) s'installent dans la salle de classe. Quel cours veux-tu donner aujourd'hui ?"
+
+    menu:
+        "📚 Cours académique classique (+8 Notes, +4 Affection à toute la classe)":
+            python:
+                for g in _cls:
+                    g["grades"] = min(100, g["grades"] + 8)
+                    g["affection"] = min(100, g["affection"] + 4)
+                    g["examsTaken"] += 1
+                store.prestige += 4
+            gspeaker "Tout le monde a pris des notes, c'était super clair Monsieur le Directeur !"
+        "🔥 Cours d'émancipation & confiance (+10 Corruption, +8 Naturisme à toutes)":
+            python:
+                for g in _cls:
+                    g["corruption"] = min(100, g["corruption"] + 10)
+                    g["naturism"] = min(100, g["naturism"] + 8)
+                    g["openness"] = min(100, g["openness"] + 6)
+                    g["examsTaken"] += 1
+                store.reputation += 3
+            gspeaker "On dirait que toute la classe se sent déjà beaucoup plus à l'aise avec vous..."
+        "⚡ Exercice de discipline (+10 Obéissance, +5 Notes à toutes)":
+            python:
+                for g in _cls:
+                    g["obedience"] = min(100, g["obedience"] + 10)
+                    g["grades"] = min(100, g["grades"] + 5)
+                    g["examsTaken"] += 1
+                store.prestige += 3
+            gspeaker "Oui Directeur ! Nous ferons tout ce que vous demanderez."
+
+    hide char with dissolve
+    $ current_screen_name = "classroom_screen"
+    jump hub_loop
 
 label vn_explore_location:
     $ _loc = next((l for l in CITY_LOCS if l["id"] == current_loc_id), CITY_LOCS[0])
     if _loc["id"] == "academy":
-        call screen academy_office_screen
+        $ current_screen_name = "academy_office_screen"
         jump hub_loop
     if _loc["id"] == "shoot_studio":
         jump vn_studio_shoot
@@ -89,7 +134,7 @@ label vn_studio_shoot:
     $ _speaker_name = _g["fullName"]
     gspeaker "Merci pour la séance ! Ces photos vont faire un carton."
     hide char with dissolve
-    call screen academy_office_screen
+    $ current_screen_name = "academy_office_screen"
     jump hub_loop
 
 label vn_exam_scene:
@@ -140,13 +185,13 @@ label vn_exam_scene:
                 $ renpy.movie_cutscene(_vpath)
             "🎓 Décerner son diplôme maintenant" if is_eligible_graduation(_g):
                 jump vn_graduate_now
-            "← Changer d'élève en Classe":
+            "← Retour en Salle de Classe":
                 hide char with dissolve
-                call screen classroom_picker_screen
+                $ current_screen_name = "classroom_screen"
                 jump hub_loop
             "← Retour au Bureau":
                 hide char with dissolve
-                call screen academy_office_screen
+                $ current_screen_name = "academy_office_screen"
                 jump hub_loop
 
     return
@@ -157,7 +202,7 @@ label vn_graduation_list:
     show expression "academy/bg/graduation.webp" as bg at vn_bg_pos
     if len(_elig) == 0:
         narrator "Aucune élève n'est encore éligible au diplôme (il faut : Notes >= 55/100, Corruption >= 35/100 et 2+ examens)."
-        call screen academy_office_screen
+        $ current_screen_name = "academy_office_screen"
         jump hub_loop
     $ selected_girl_id = _elig[0]["id"]
     jump vn_graduate_now
@@ -178,25 +223,25 @@ label vn_graduate_now:
             $ graduate_girl_to(_g, "club")
             narrator "[_g['fullName']] rejoint directement les cabines du Venus's Club avec ses stats converties !"
             hide char with dissolve
-            call screen club_hub_screen
+            $ current_screen_name = "club_hub_screen"
+            jump hub_loop
         "La placer dans le vivier des Diplômées (recrutable avec rabais)":
             $ graduate_girl_to(_g, "alumni")
             narrator "[_g['fullName']] attend maintenant dans le Recrutement du Club avec un gros rabais Alumni."
             hide char with dissolve
-            call screen academy_office_screen
-
-    jump hub_loop
+            $ current_screen_name = "academy_office_screen"
+            jump hub_loop
 
 label vn_booth_clip:
     $ _g = next((x for x in girls if x["id"] == selected_girl_id), girls[0])
     $ _vids = find_local_videos(_g, "club")
     if len(_vids) > 0:
         $ renpy.movie_cutscene(_vids[0])
-    call screen club_booths_screen
+    $ current_screen_name = "club_booths_screen"
     jump hub_loop
 
 label vn_ai_chat_pick:
-    call screen ai_chat_picker_screen
+    $ current_screen_name = "ai_chat_picker_screen"
     jump hub_loop
 
 label vn_ai_chat:
