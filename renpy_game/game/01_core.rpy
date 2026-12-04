@@ -90,25 +90,38 @@ init python:
             p_map["default"] = preview_path
         if not img_dir or not os.path.isdir(img_dir):
             return p_map
-        files = sorted([
-            os.path.join(img_dir, f) for f in os.listdir(img_dir)
-            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
-        ])
+        files = []
+        for dp, _dn, fns in os.walk(img_dir):
+            for f in sorted(fns):
+                if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                    files.append(os.path.join(dp, f))
+        files.sort()
         if files and "default" not in p_map:
             p_map["default"] = files[0]
         for f in files:
             low = os.path.basename(f).lower()
-            if "nude" in low or "naked" in low:
-                p_map["naked"] = f
-            elif "lingerie" in low or "topless" in low or "bikini" in low:
-                p_map["lingerie"] = f
+            if "nude" in low or "naked" in low or "100" in low:
+                p_map.setdefault("naked", f)
+            elif "lingerie" in low or "topless" in low or "bikini" in low or "50" in low or "75" in low:
+                p_map.setdefault("lingerie", f)
             elif "portrait" in low or "clothed" in low or "uniform" in low:
-                p_map["clothed"] = f
+                p_map.setdefault("clothed", f)
         if files:
             p_map.setdefault("clothed", files[0])
             p_map.setdefault("lingerie", files[min(1, len(files)-1)])
             p_map.setdefault("naked", files[-1])
         return p_map
+
+    def _collect_videos(vid_dir):
+        vids = []
+        if not vid_dir or not os.path.isdir(vid_dir):
+            return vids
+        for dp, _dn, fns in os.walk(vid_dir):
+            for f in sorted(fns):
+                if f.lower().endswith((".webm", ".mp4", ".mkv", ".mov", ".avi")):
+                    vids.append(os.path.join(dp, f))
+        vids.sort()
+        return vids
 
     def _make_girl_defaults(gid, name, age, stage, bio, traits, aca, clb, hea, prt):
         cor = int(aca.get("corruption", 20))
@@ -171,7 +184,7 @@ init python:
                 if pmap:
                     custom_portrait_map[gid] = pmap
                 vid_dir = os.path.join(pdir, "videos")
-                vcount = len([v for v in os.listdir(vid_dir) if v.lower().endswith((".webm", ".mp4"))]) if os.path.isdir(vid_dir) else 0
+                vcount = len(_collect_videos(vid_dir))
                 found.append({"name": name, "id": gid, "source": root, "videos": vcount})
                 if gid not in db:
                     db[gid] = _make_girl_defaults(
@@ -190,14 +203,22 @@ init python:
         roots = [
             os.path.normpath(os.path.join(config.basedir, "mods_academy")),
             os.path.expanduser("~/Games/CorruptedSchool/downloaded_mods"),
+            os.path.expanduser("~/Games/CorruptedSchool/game/_mods"),
+            os.path.expanduser("~/Games/CorruptedSchool/game/ca_mods"),
             os.path.expanduser("~/Téléchargements/CorruptedSchool/downloaded_mods"),
+            os.path.expanduser("~/Téléchargements/CorruptedSchool/game/_mods"),
+            os.path.expanduser("~/Téléchargements/CorruptedSchool/game/ca_mods"),
         ]
+        seen = set()
         for root in roots:
             if not os.path.isdir(root):
                 continue
             for dirpath, _dn, filenames in os.walk(root):
                 if "manifest.json" not in filenames:
                     continue
+                if dirpath in seen:
+                    continue
+                seen.add(dirpath)
                 mpath = os.path.join(dirpath, "manifest.json")
                 try:
                     with open(mpath, "r", encoding="utf-8", errors="ignore") as f:
@@ -338,7 +359,7 @@ init python:
         g["foreplay"] = max(g["foreplay"], g["corruption"])
         g["energy"] = 100
         unlock_achievement("ach_first_grad")
-        last_event_msg = "🎓 %s est diplômée ! Elle rejoint le Venus's Club et peut aussi servir au Personnel (Faculty) !" % g["name"]
+        last_event_msg = "%s est diplômée ! Elle rejoint le Venus's Club et peut aussi servir au Personnel (Faculty) !" % g["name"]
 
     def recruit_girl(gid, to_stage="academy", cost=0):
         global money, last_event_msg
@@ -351,7 +372,7 @@ init python:
         money -= cost
         g["stage"] = to_stage
         g["energy"] = 100
-        last_event_msg = "✨ %s recrutée (%s) !" % (g["name"], stage_label(to_stage))
+        last_event_msg = "%s recrutée (%s) !" % (g["name"], stage_label(to_stage))
         return True
 
     def pta_vote_tally(rule_id):
@@ -385,10 +406,10 @@ init python:
                 g["corruption"] = min(100, g["corruption"] + r["cor"])
                 g["naturism"] = min(100, g["naturism"] + r["nat"])
             unlock_achievement("ach_pta_win")
-            last_event_msg = "✅ Règle adoptée par le PTA (%d Pour / %d Contre) : %s !" % (yes_v, no_v, r["name"])
+            last_event_msg = "[OK] Règle adoptée par le PTA (%d Pour / %d Contre) : %s !" % (yes_v, no_v, r["name"])
         else:
             pta_suspicion = min(100, pta_suspicion + 6)
-            last_event_msg = "❌ Règle rejetée par le PTA (%d Pour / %d Contre). Séduisez les mères ou baissez la suspicion !" % (yes_v, no_v)
+            last_event_msg = "[X] Règle rejetée par le PTA (%d Pour / %d Contre). Séduisez les mères ou baissez la suspicion !" % (yes_v, no_v)
         return (passed, yes_v, no_v, details)
 
     def buy_academy_upgrade(uid):
@@ -404,14 +425,14 @@ init python:
         academy_prestige = min(100, academy_prestige + u["pres"])
         if uid == "campus_park":
             pta_suspicion = max(0, pta_suspicion - 12)
-        last_event_msg = "🏫 Salle/Travaux terminés : %s (+%d Prestige) !" % (u["name"], u["pres"])
+        last_event_msg = "Salle/Travaux terminés : %s (+%d Prestige) !" % (u["name"], u["pres"])
 
     def assign_faculty_role(gid, role_name):
         global last_event_msg
         g = get_girl(gid)
         if g:
             g["facultyRole"] = "" if g.get("facultyRole") == role_name else role_name
-            last_event_msg = "👩‍🏫 %s assignée au poste Académie : %s." % (g["name"], g["facultyRole"] or "Aucun")
+            last_event_msg = "👩‍%s assignée au poste Académie : %s." % (g["name"], g["facultyRole"] or "Aucun")
 
     def sign_sponsor(sp_id):
         global last_event_msg
@@ -422,7 +443,7 @@ init python:
             last_event_msg = "Prestige insuffisant (%d requis)." % sp["reqPres"]
             return
         active_sponsors.append(sp_id)
-        last_event_msg = "🤝 Sponsor signé : %s (+%d$/semaine en Caisse École) !" % (sp["name"], sp["pay"])
+        last_event_msg = "Sponsor signé : %s (+%d$/semaine en Caisse École) !" % (sp["name"], sp["pay"])
 
     def transfer_funds(direction, amt=500):
         global money, academy_funds, last_event_msg
@@ -432,14 +453,14 @@ init python:
                 return
             academy_funds -= amt
             money += amt
-            last_event_msg = "💵 Salaire/Prélèvement : +%d$ vers compte personnel." % amt
+            last_event_msg = "Salaire/Prélèvement : +%d$ vers compte personnel." % amt
         else:
             if money < amt:
                 last_event_msg = "Fonds personnels insuffisants."
                 return
             money -= amt
             academy_funds += amt
-            last_event_msg = "🏫 Injection de fonds : +%d$ dans la Caisse École." % amt
+            last_event_msg = "Injection de fonds : +%d$ dans la Caisse École." % amt
 
     def buy_ubuy_gift(gid, item_id):
         global money, last_event_msg
@@ -457,7 +478,7 @@ init python:
         g["fear"] = max(0, g["fear"] + it["fear"])
         if item_id not in g["wardrobe"]:
             g["wardrobe"].append(item_id)
-        last_event_msg = "🎁 %s offert à %s !" % (it["name"], g["name"])
+        last_event_msg = "%s offert à %s !" % (it["name"], g["name"])
 
     def apply_punishment(gid, pid):
         global last_event_msg
@@ -469,7 +490,7 @@ init python:
         g["punishDays"] = 3
         g["obedience"] = min(100, g["obedience"] + 8)
         g["fear"] = min(100, g["fear"] + 6)
-        last_event_msg = "⚖ Punition appliquée à %s : %s (3 jours)." % (g["name"], p["name"])
+        last_event_msg = "Punition appliquée à %s : %s (3 jours)." % (g["name"], p["name"])
 
     def buy_policy(pol_id):
         global money, last_event_msg
@@ -481,7 +502,7 @@ init python:
             return
         money -= pol["cost"]
         unlocked_policies.append(pol_id)
-        last_event_msg = "📜 Politique débloquée : %s !" % pol["name"]
+        last_event_msg = "Politique débloquée : %s !" % pol["name"]
 
     def buy_club_improvement(imp_id):
         global money, club_rep, influence, connections, last_event_msg
@@ -500,7 +521,7 @@ init python:
         club_rep = min(100, club_rep + 4)
         influence += 3
         connections += 3
-        last_event_msg = "🏗 Travaux Club : %s -> %s !" % (imp["name"], imp["subs"][lvl])
+        last_event_msg = "Travaux Club : %s -> %s !" % (imp["name"], imp["subs"][lvl])
         if imp_id == "new_booths":
             spawn_booth_clients()
 
@@ -514,7 +535,7 @@ init python:
             return
         money -= srv["cost"]
         active_crime_services.append(srv_id)
-        last_event_msg = "🕶 Service activé : %s (%d$/jour)." % (srv["name"], srv["fee"])
+        last_event_msg = "Service activé : %s (%d$/jour)." % (srv["name"], srv["fee"])
 
     def buy_costume_tier(cos_id):
         global money, last_event_msg
@@ -535,7 +556,7 @@ init python:
             return
         money -= cost
         owned_costumes[cos_id] = cur + 1
-        last_event_msg = "👗 Tenue débloquée : %s (%s) !" % (cos["name"], cos["subs"][cur])
+        last_event_msg = "Tenue débloquée : %s (%s) !" % (cos["name"], cos["subs"][cur])
 
     def equip_costume(gid, cos_id):
         g = get_girl(gid)
@@ -557,7 +578,7 @@ init python:
         g[skill_key] = min(100, g[skill_key] + 10)
         g["openness"] = min(100, g["openness"] + 6)
         lounge_lessons_today += 1
-        last_event_msg = "🎓 Leçon Salon (%d/%d) : %s +10 %s & +6 Ouverture !" % (lounge_lessons_today, max_l, g["name"], skill_key)
+        last_event_msg = "Leçon Salon (%d/%d) : %s +10 %s & +6 Ouverture !" % (lounge_lessons_today, max_l, g["name"], skill_key)
 
     def girl_consents_to_act(g, act_id):
         pol = next((p for p in CLUB_POLICIES_LIST if p["id"] == act_id), None)
@@ -632,7 +653,7 @@ init python:
         cl["helpResolved"] = True
         cl["happiness"] = min(100, cl["happiness"] + 20)
         cl["pay"] += 55
-        last_event_msg = "🍸 Service en Cabine #%d assuré (+20 Bonheur client, +55$) !" % booth_idx
+        last_event_msg = "Service en Cabine #%d assuré (+20 Bonheur client, +55$) !" % booth_idx
 
     def start_booth_service(booth_idx, gid):
         global pending_finisher_booth, last_event_msg
@@ -648,12 +669,12 @@ init python:
             return
         ok, reason = girl_consents_to_act(g, cl["act_id"])
         if not ok:
-            last_event_msg = "❌ %s refuse %s (%s)." % (g["name"], cl["act"], reason)
+            last_event_msg = "[X] %s refuse %s (%s)." % (g["name"], cl["act"], reason)
             return
         if cl.get("skill") == "group":
             club_others = [x for x in stage_girls(["club"]) if x["id"] != g["id"]]
             if not club_others:
-                last_event_msg = "❌ Un acte de Groupe requiert au moins 2 recrues disponibles au Club !"
+                last_event_msg = "[X] Un acte de Groupe requiert au moins 2 recrues disponibles au Club !"
                 return
         cl["assigned_gid"] = gid
         pending_finisher_booth = booth_idx
@@ -707,11 +728,11 @@ init python:
         if finisher_id in ("creampie", "group_finish") and not g["contraception"] and g["pregnantDays"] == 0:
             if random.random() < 0.35:
                 g["pregnantDays"] = 1
-                last_event_msg = "💵 +%d$ en Cabine #%d ! 🤰 %s vient de tomber enceinte !" % (pay, booth_idx, g["name"])
+                last_event_msg = "+%d$ en Cabine #%d ! %s vient de tomber enceinte !" % (pay, booth_idx, g["name"])
             else:
-                last_event_msg = "💵 %s termine la Cabine #%d (+%d$, %s +%d)." % (g["name"], booth_idx, pay, sk, sk_gain)
+                last_event_msg = "%s termine la Cabine #%d (+%d$, %s +%d)." % (g["name"], booth_idx, pay, sk, sk_gain)
         else:
-            last_event_msg = "💵 %s termine la Cabine #%d (+%d$, %s +%d)." % (g["name"], booth_idx, pay, sk, sk_gain)
+            last_event_msg = "%s termine la Cabine #%d (+%d$, %s +%d)." % (g["name"], booth_idx, pay, sk, sk_gain)
 
         sec_ok = club_improvements.get("security", 0) > 0 or ("security" in bo_roles)
         if cl["type"] == "Inspecteur" and not sec_ok and random.random() < 0.25:
@@ -737,7 +758,7 @@ init python:
         nicole_unlocks[uid] = cur + 1
         nicole_openness = min(100, nicole_openness + 5)
         nicole_affection = min(100, nicole_affection + 3)
-        last_event_msg = "💜 Débloqué pour Nicole : %s (niv %d/%d) !" % (it["name"], cur + 1, it["max"])
+        last_event_msg = "Débloqué pour Nicole : %s (niv %d/%d) !" % (it["name"], cur + 1, it["max"])
 
     def buy_personal_date_imp(pid):
         global money, last_event_msg
@@ -752,7 +773,7 @@ init python:
             return
         money -= p["cost"]
         owned_personal_date_imps.append(pid)
-        last_event_msg = "⭐ Bonus Date acquis : %s !" % p["name"]
+        last_event_msg = "Bonus Date acquis : %s !" % p["name"]
 
     def power_broker_action(mode):
         global club_rep, connections, influence, money, club_investments, last_event_msg
@@ -765,14 +786,14 @@ init python:
                 return
             club_rep -= 10
             connections += 12
-            last_event_msg = "🎩 Power Broker : 10 Réputation -> +12 Connexions !"
+            last_event_msg = "Power Broker : 10 Réputation -> +12 Connexions !"
         elif mode == "inf_to_cash":
             if influence < 10:
                 last_event_msg = "10 Influence requise."
                 return
             influence -= 10
             money += 450
-            last_event_msg = "🎩 Power Broker : 10 Influence -> +450$ !"
+            last_event_msg = "Power Broker : 10 Influence -> +450$ !"
         elif mode == "invest_1000":
             if money < 1000:
                 last_event_msg = "1000$ requis."
@@ -780,12 +801,12 @@ init python:
             money -= 1000
             club_investments += 1000
             unlock_achievement("ach_broker")
-            last_event_msg = "📈 +1000$ investis au Power Broker (+8%%/jour)."
+            last_event_msg = "+1000$ investis au Power Broker (+8%%/jour)."
         elif mode == "withdraw_1000":
             take = min(1000, club_investments)
             club_investments -= take
             money += take
-            last_event_msg = "📉 %d$ retirés des placements." % take
+            last_event_msg = "%d$ retirés des placements." % take
 
     def run_health_check(gid):
         global money, last_event_msg
@@ -798,7 +819,7 @@ init python:
             return
         money -= cost
         g["sti"] = "healthy"
-        last_event_msg = "🩺 Bilan médical pour %s : apte (RAS)." % g["name"]
+        last_event_msg = "Bilan médical pour %s : apte (RAS)." % g["name"]
 
     def toggle_contraception(gid):
         global money, last_event_msg
@@ -811,7 +832,7 @@ init python:
                 return
             money -= 60
         g["contraception"] = not g["contraception"]
-        last_event_msg = "💊 Contraception %s pour %s." % ("activée" if g["contraception"] else "arrêtée", g["name"])
+        last_event_msg = "Contraception %s pour %s." % ("activée" if g["contraception"] else "arrêtée", g["name"])
 
     def resolve_lawsuit(lid, mode="settle"):
         global money, connections, last_event_msg
@@ -825,14 +846,14 @@ init python:
                 return
             money -= law["fine"]
             lawsuits_list.pop(idx)
-            last_event_msg = "⚖ Litige réglé (-%d$)." % law["fine"]
+            last_event_msg = "Litige réglé (-%d$)." % law["fine"]
         elif mode == "influence":
             if connections < 10:
                 last_event_msg = "10 Connexions requises."
                 return
             connections -= 10
             lawsuits_list.pop(idx)
-            last_event_msg = "🎩 Litige classé sans suite via Power Broker !"
+            last_event_msg = "Litige classé sans suite via Power Broker !"
 
     def resolve_conflict(cid, mode="mediate"):
         global money, last_event_msg
@@ -850,19 +871,13 @@ init python:
             if g:
                 g["affection"] = min(100, g["affection"] + 5)
         conflicts_list.pop(idx)
-        last_event_msg = "🕊 Conflit apaisé (%s)." % cf["title"]
+        last_event_msg = "Conflit apaisé (%s)." % cf["title"]
 
     def get_girl_videos(gid):
         g = get_girl(gid)
         if not g:
             return []
-        vdir = g.get("ext_video_dir", "")
-        if not vdir or not os.path.isdir(vdir):
-            return []
-        return sorted([
-            os.path.join(vdir, f) for f in os.listdir(vdir)
-            if f.lower().endswith((".webm", ".mp4", ".mkv"))
-        ])
+        return _collect_videos(g.get("ext_video_dir", ""))
 
     def claim_nicole_mission(mid):
         global money, nicole_ap, last_event_msg
@@ -881,7 +896,7 @@ init python:
         claimed_missions.append(mid)
         money += m["rewardMoney"]
         nicole_ap += m["rewardAP"]
-        last_event_msg = "🏆 Mission validée : +%d$ & +%d PA Nicole !" % (m["rewardMoney"], m["rewardAP"])
+        last_event_msg = "Mission validée : +%d$ & +%d PA Nicole !" % (m["rewardMoney"], m["rewardAP"])
 
     def advance_phase(force_next_day=False):
         global phase_idx, game_day, money, academy_funds, academy_prestige, pta_suspicion, club_rep, influence, lounge_lessons_today, last_event_msg
@@ -893,7 +908,7 @@ init python:
             phase_idx = 0
             game_day += 1
             lounge_lessons_today = 0
-            logs.append("☀ %s (Jour %d)" % (weekday_name(), game_day))
+            logs.append("%s (Jour %d)" % (weekday_name(), game_day))
 
             ## Scolarité & Devoirs en semaine
             if is_school_day():
@@ -974,15 +989,15 @@ init python:
                         g["postPartumDays"] = 2
                         g["lactating"] = True
                         g["birthsCount"] += 1
-                        logs.append("👶 %s a accouché ! (Lactation)" % g["name"])
+                        logs.append("%s a accouché ! (Lactation)" % g["name"])
             for law in lawsuits_list:
                 law["daysLeft"] -= 1
             c_girls = stage_girls(["club"])
             if len(c_girls) >= 2 and "morale" not in bo_roles and not conflicts_list and random.random() < 0.20:
                 a, b = c_girls[0], c_girls[1]
                 conflicts_list.append({"id": "cf_%d" % game_day, "a": a["id"], "b": b["id"], "title": "%s vs %s" % (a["name"], b["name"])})
-                logs.append("⚡ Conflit en loges : %s vs %s" % (a["name"], b["name"]))
+                logs.append("Conflit en loges : %s vs %s" % (a["name"], b["name"]))
             spawn_booth_clients()
         else:
-            logs.append("🕒 %s — %s (Jour %d)" % (weekday_name(), PHASES[phase_idx], game_day))
+            logs.append("%s — %s (Jour %d)" % (weekday_name(), PHASES[phase_idx], game_day))
         last_event_msg = " · ".join(logs) if logs else "Phase avancée."
