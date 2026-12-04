@@ -1,664 +1,756 @@
-init -1 python:
-    import json
-    import os
-    import random
-    import re
-    import urllib.request
+default game_day = 1
+default phase_idx = 0
+default money = 3500
+default academy_prestige = 30
+default club_rep = 25
+default pta_suspicion = 15
+default connections = 15
+default nicole_ap = 25
+default nicole_affection = 40
+default nicole_openness = 35
+default club_investments = 0
+default total_clients_served = 0
+default total_exams_done = 0
 
-    PHASES = ["Matin", "Après-midi", "Soir", "Nuit"]
+default active_girl_id = "elsa_jean"
+default active_location_id = "academy"
+default current_screen_name = "city_map_screen"
+default academy_tab = "students"
+default club_tab = "overview"
+default classroom_page = 0
+default policy_filter_cat = "all"
+default teaching_style = "suggestive"
 
-    CITY_LOCS = [
-        {"id": "beach", "name": "Plage Dorée", "bg": "academy/bg/beach.webp", "px": 240, "py": 250, "color": "#f59e0b", "desc": "Profils à l'aise en maillot (Naturisme élevé)."},
-        {"id": "pier", "name": "La Jetée", "bg": "academy/bg/pier.webp", "px": 190, "py": 490, "color": "#06b6d4", "desc": "Étudiantes et voyageuses au bord de l'eau."},
-        {"id": "park", "name": "Parc Central", "bg": "academy/bg/park.webp", "px": 500, "py": 740, "color": "#10b981", "desc": "Promenade idéale pour recruter de futures élèves."},
-        {"id": "mall", "name": "Centre Commercial", "bg": "academy/bg/mall.webp", "px": 840, "py": 380, "color": "#d946ef", "desc": "Boutiques, café et rencontres faciles."},
-        {"id": "bar", "name": "Le Velvet Bar", "bg": "academy/bg/bar.webp", "px": 1030, "py": 580, "color": "#9333ea", "desc": "Ambiance nocturne : forte Ouverture pour le Club."},
-        {"id": "shoot_studio", "name": "Studio Photo", "bg": "academy/bg/shoot_studio.webp", "px": 1300, "py": 150, "color": "#ec4899", "desc": "Séances photo pour monter Notoriété & Pose."},
-        {"id": "academy", "name": "Corrupted Academy", "bg": "academy/bg/school_outside.webp", "px": 1610, "py": 520, "color": "#0ea5e9", "desc": "Bureau du Directeur, Examens et Diplômes."},
-    ]
+default last_event_msg = "Bienvenue ! Gérez Corrupted Academy le jour et Venus's Club la nuit."
+default last_ai_reply = ""
+default ai_input_text = ""
 
-    CLUB_POLICIES_LIST = [
-        {"id": "lapdance", "name": "Lapdance VIP", "cost": 350, "desc": "Autorise la danse privée (+25% gains)."},
-        {"id": "topless", "name": "Service Topless", "cost": 600, "desc": "Augmente l'ouverture max et les pourboires."},
-        {"id": "oral_service", "name": "Service Oral", "cost": 1200, "desc": "Débloque l'acte Oral en cabine."},
-        {"id": "full_service", "name": "Service Complet", "cost": 2200, "desc": "Débloque l'acte Sex en cabine."},
-        {"id": "double_shift", "name": "Soirées Spéciales VIP", "cost": 1800, "desc": "+40% clients VIP & Mafia."},
-        {"id": "cream_finisher", "name": "Finitions Premium", "cost": 1500, "desc": "Gros bonus sur le choix du finisher."},
-    ]
+default girls_db = {}
+default girls_order = []
+default conflicts_list = []
+default lawsuits_list = []
+default booth_clients = {}
+default pending_finisher_booth = -1
 
-    def _repo_root():
-        # Supporte le zip autonome (renpy_game/girlpacks) ET le repo Git (../girlpacks)
-        local_gp = os.path.join(config.basedir, "girlpacks")
-        if os.path.isdir(local_gp):
-            return config.basedir
-        return os.path.abspath(os.path.join(config.basedir, ".."))
+default unlocked_policies = ["dance"]
+default club_improvements = {
+    "new_booths": 0, "bar": 0, "security": 0, "advertisements": 0,
+    "lounge": 0, "dressing_room": 0, "maid": 0, "secretary": 0, "broker": 0
+}
+default active_crime_services = []
+default owned_costumes = []
+default active_academy_rules = []
+default active_academy_upgrades = []
+default owned_personal_upgrades = []
+default active_sponsors = []
+default claimed_missions = []
+default active_video_path = ""
 
-    def _normalize_asset_path(p):
-        if not p:
-            return ""
-        # Convertit "/assets/academy/..." -> "academy/..."
-        p = str(p).strip()
-        if p.startswith("/assets/"):
-            return p[len("/assets/"):]
-        if p.startswith("assets/"):
-            return p[len("assets/"):]
-        return p
+default ext_club_packs = []
+default ext_academy_mods = []
+default custom_portrait_map = {}
 
-    def load_initial_girls():
-        girls = []
-        gp_dir = os.path.join(_repo_root(), "girlpacks")
-        if os.path.isdir(gp_dir):
-            for folder in sorted(os.listdir(gp_dir)):
-                fjson = os.path.join(gp_dir, folder, "fiche.json")
-                if not os.path.isfile(fjson):
-                    continue
-                try:
-                    with open(fjson, "r", encoding="utf-8") as fh:
-                        raw = json.load(fh)
-                    data = raw.get("girl") or raw
-                    portraits = {}
-                    for k, v in (data.get("portraits") or {}).items():
-                        portraits[k] = _normalize_asset_path(v)
-                    acad = data.get("academy") or {}
-                    club = data.get("club") or {}
-                    phys = data.get("physical") or {}
-                    mem = data.get("memory") or {}
-                    girls.append({
-                        "id": data.get("id", folder),
-                        "firstName": data.get("firstName", folder.split("_")[0].title()),
-                        "fullName": data.get("fullName", folder.replace("_", " ").title()),
-                        "stage": data.get("stage", "academy"),
-                        "age": phys.get("age", 20),
-                        "height": phys.get("height", 168),
-                        "origin": data.get("origin", "unified"),
-                        "personality": data.get("bio") or mem.get("personalityPrompt") or "Ambitieuse et curieuse",
-                        "portraits": portraits,
-                        # Stats Académie
-                        "grades": int(acad.get("grades", 60)),
-                        "corruption": int(acad.get("corruption", 15)),
-                        "affection": int(acad.get("affection", 25)),
-                        "obedience": int(acad.get("obedience", 20)),
-                        "fear": int(acad.get("fear", 5)),
-                        "naturism": int(acad.get("naturism", 10)),
-                        "examsTaken": int(acad.get("examsCompleted", acad.get("examsTaken", 0))),
-                        "graduated": bool(acad.get("graduatedDay")),
-                        # Stats Club
-                        "openness": int(club.get("openness", 20)),
-                        "energy": int(club.get("energy", 100)),
-                        "stamina": int(club.get("stamina", 75)),
-                        "specialty": club.get("specialty", "foreplay"),
-                        "alumniDiscount": bool(data.get("alumniDiscountApplied", False)),
-                        # Santé & Grossesse
-                        "contraception": "none",  # none, pill, condom
-                        "pregnant": False,
-                        "pregnancyDay": 0,
-                        "lactating": False,
-                        "sti": False,
-                        "onLeaveDays": 0,
-                        "births": 0,
-                        # Mémoire IA
-                        "chatHistory": [],
-                        "lifeEvents": [],
-                        "promises": [],
-                    })
-                except Exception:
-                    pass
+init python:
+    import json, os, random, re
 
-        if not any(x["id"] == "nicole_aniston" for x in girls):
-            girls.append({
-                "id": "nicole_aniston",
-                "firstName": "Nicole",
-                "fullName": "Nicole Aniston",
-                "stage": "club",
-                "age": 26,
-                "height": 168,
-                "origin": "club",
-                "personality": "Assistante de direction du Venus's Club : organisée, complice et redoutable en affaires.",
-                "portraits": {
-                    "portrait": "club/girls/nicole_aniston/portrait.webp",
-                    "portrait25": "club/girls/nicole_aniston/portrait25.webp",
-                    "portrait75": "club/girls/nicole_aniston/portrait75.webp",
-                    "portrait100": "club/girls/nicole_aniston/portrait100.webp",
-                },
-                "grades": 95, "corruption": 70, "affection": 65, "obedience": 55, "fear": 0, "naturism": 60,
-                "examsTaken": 5, "graduated": True,
-                "openness": 75, "energy": 100, "stamina": 95, "specialty": "vip", "alumniDiscount": False,
-                "contraception": "pill", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
-                "chatHistory": [], "lifeEvents": [], "promises": [],
-            })
-
-        if not girls:
-            girls.append({
-                "id": "elsa_jean",
-                "firstName": "Elsa",
-                "fullName": "Elsa Jean",
-                "stage": "academy",
-                "age": 20,
-                "height": 160,
-                "origin": "both",
-                "personality": "Douce et curieuse",
-                "portraits": {"clothed": "academy/girls/elsa_jean/clothed.webp"},
-                "grades": 72, "corruption": 25, "affection": 35, "obedience": 30, "fear": 5, "naturism": 20,
-                "examsTaken": 0, "graduated": False,
-                "openness": 35, "energy": 100, "stamina": 85, "specialty": "oral", "alumniDiscount": False,
-                "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
-                "chatHistory": [], "lifeEvents": [], "promises": [],
-            })
-        return girls
-
-    def get_girl_portrait(g, mode="auto"):
-        p = g.get("portraits") or {}
-        if mode == "club" or (mode == "auto" and g.get("stage") == "club"):
-            op = g.get("openness", 0)
-            tiers = []
-            if op >= 85:
-                tiers.append("portrait100")
-            if op >= 65:
-                tiers.append("portrait75")
-            if op >= 40:
-                tiers.append("portrait50")
-            if op >= 20:
-                tiers.append("portrait25")
-            tiers.extend(["portrait", "clothed", "bikini", "underwear"])
-            for k in tiers:
-                if p.get(k) and renpy.loadable(p[k]):
-                    return p[k]
-        cor = g.get("corruption", 0)
-        nat = g.get("naturism", 0)
-        lvl = max(cor, nat)
-        acad_tiers = []
-        if lvl >= 80:
-            acad_tiers.append("bare")
-        if lvl >= 60:
-            acad_tiers.append("topless")
-        if lvl >= 40:
-            acad_tiers.append("underwear")
-        if lvl >= 20:
-            acad_tiers.append("bikini")
-        acad_tiers.extend(["clothed", "portrait", "bikini", "underwear", "topless", "bare"])
-        for k in acad_tiers:
-            if p.get(k) and renpy.loadable(p[k]):
-                return p[k]
-        return "club/ui/client_01.webp"
-
-    def get_girl_portrait_stage(g, stage_key):
-        p = g.get("portraits") or {}
-        if p.get(stage_key) and renpy.loadable(p[stage_key]):
-            return p[stage_key]
-        return get_girl_portrait(g)
+    def _repo_asset_dir():
+        return os.path.join(config.gamedir, "images")
 
     def _slugify(name):
-        s = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
-        return s or "girl_pack"
+        s = re.sub(r'[^a-z0-9]+', '_', (name or "").lower()).strip('_')
+        return s or "girl"
 
-    def _link_ext_images(sub_name, src_dir):
-        if not os.path.isdir(src_dir):
-            return None
-        ext_root = os.path.join(config.gamedir, "images", "_ext")
-        try:
-            os.makedirs(ext_root, exist_ok=True)
-            link_path = os.path.join(ext_root, sub_name)
-            if os.path.islink(link_path) or os.path.exists(link_path):
-                try:
-                    os.unlink(link_path)
-                except Exception:
-                    pass
-            if not os.path.exists(link_path):
-                os.symlink(src_dir, link_path)
-            return "_ext/" + sub_name
-        except Exception:
-            return None
+    def _link_ext_images(gid, img_dir, preview_path=None):
+        p_map = {}
+        if preview_path and os.path.isfile(preview_path):
+            p_map["default"] = preview_path
+        if not img_dir or not os.path.isdir(img_dir):
+            return p_map
+        files = sorted([
+            os.path.join(img_dir, f) for f in os.listdir(img_dir)
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        ])
+        if files and "default" not in p_map:
+            p_map["default"] = files[0]
+        for f in files:
+            low = os.path.basename(f).lower()
+            if "nude" in low or "naked" in low:
+                p_map["naked"] = f
+            elif "lingerie" in low or "topless" in low or "bikini" in low:
+                p_map["lingerie"] = f
+            elif "portrait" in low or "clothed" in low or "uniform" in low:
+                p_map["clothed"] = f
+        if files:
+            p_map.setdefault("clothed", files[0])
+            p_map.setdefault("lingerie", files[min(1, len(files)-1)])
+            p_map.setdefault("naked", files[-1])
+        return p_map
 
-    def _scan_club_girlpacks():
+    def _scan_club_girlpacks(db, order):
         found = []
-        home = os.path.expanduser("~")
         roots = [
-            os.path.join(config.basedir, "girlpacks_club"),
-            os.path.join(config.basedir, "Girlpacks"),
-            os.path.join(_repo_root(), "girlpacks_club"),
-            os.path.join(home, "Games", "Club-liberte", "Girlpacks"),
-            os.path.join(home, "Games", "Club-liberté", "Girlpacks"),
-            "/mnt/data/home-anonym/Téléchargements/Club-liberte/Girlpacks",
-            "/mnt/data/home-anonym/Téléchargements/Club-liberté/Girlpacks",
+            os.path.normpath(os.path.join(config.basedir, "girlpacks_club")),
+            os.path.expanduser("~/Games/Club-liberté/Girlpacks"),
+            os.path.expanduser("~/Téléchargements/Club-liberté/Girlpacks"),
         ]
-        seen_dirs = set()
-        img_exts = (".webp", ".png", ".jpg", ".jpeg")
-        for r in roots:
-            if not os.path.isdir(r):
+        for root in roots:
+            if not os.path.isdir(root):
                 continue
-            for folder in sorted(os.listdir(r)):
-                pdir = os.path.join(r, folder)
-                if not os.path.isdir(pdir) or pdir in seen_dirs:
+            for entry in sorted(os.listdir(root)):
+                pdir = os.path.join(root, entry)
+                if not os.path.isdir(pdir):
                     continue
-                seen_dirs.add(pdir)
-                desc = {}
-                jdir = os.path.join(pdir, "JSON_data")
-                if os.path.isdir(jdir):
-                    for fn in sorted(os.listdir(jdir)):
-                        if fn.lower().endswith(".json"):
-                            try:
-                                with open(os.path.join(jdir, fn), "r", encoding="utf-8", errors="ignore") as jf:
-                                    desc = json.load(jf)
-                                break
-                            except Exception:
-                                pass
-                name = desc.get("name") or folder
+                desc_file = os.path.join(pdir, "JSON_data", "Description.json")
+                if not os.path.isfile(desc_file):
+                    continue
+                try:
+                    with open(desc_file, "r", encoding="utf-8", errors="ignore") as f:
+                        meta = json.load(f)
+                except Exception:
+                    meta = {}
+                name = meta.get("Name") or meta.get("name") or entry
                 gid = _slugify(name)
-                rel_prefix = _link_ext_images("club_" + gid, pdir)
-                portraits = {}
-                if rel_prefix:
-                    idir = os.path.join(pdir, "images")
-                    if os.path.isdir(idir):
-                        for fn in os.listdir(idir):
-                            fl = fn.lower()
-                            if not fl.endswith(img_exts):
-                                continue
-                            stem = os.path.splitext(fl)[0]
-                            if stem in ("portrait", "portrait25", "portrait50", "portrait75", "portrait100"):
-                                portraits[stem] = rel_prefix + "/images/" + fn
-                    if "portrait" not in portraits:
-                        for root_w, _ds, fs in os.walk(pdir):
-                            for fn in sorted(fs):
-                                if fn.lower().endswith(img_exts) and "thumb" not in fn.lower():
-                                    rel = os.path.relpath(os.path.join(root_w, fn), pdir).replace("\\", "/")
-                                    portraits["portrait"] = rel_prefix + "/" + rel
-                                    break
-                            if "portrait" in portraits:
-                                break
-                found.append({
-                    "id": gid,
-                    "firstName": name.split(" ")[0],
-                    "fullName": name,
-                    "stage": "club_pool",
-                    "age": int(desc.get("age", 21) or 21),
-                    "height": int(desc.get("height", 166) or 166),
-                    "origin": "club_pack",
-                    "personality": "Recrue GirlPack Venus's Club (%s)" % folder,
-                    "portraits": portraits,
-                    "grades": 65, "corruption": 35, "affection": 30, "obedience": 30, "fear": 0, "naturism": 35,
-                    "examsTaken": 0, "graduated": False,
-                    "openness": int(desc.get("openness", 25) or 25),
-                    "energy": 100, "stamina": 85, "specialty": "foreplay", "alumniDiscount": False,
-                    "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
-                    "chatHistory": [], "lifeEvents": ["GirlPack Club importé (%s)" % folder], "promises": [],
-                    "_ext_video_dir": os.path.join(pdir, "videos"),
-                })
+                img_dir = os.path.join(pdir, "images")
+                prev = os.path.join(pdir, "Preview.jpg")
+                pmap = _link_ext_images(gid, img_dir, prev)
+                if pmap:
+                    custom_portrait_map[gid] = pmap
+                vid_dir = os.path.join(pdir, "videos")
+                vcount = len([v for v in os.listdir(vid_dir) if v.lower().endswith((".webm", ".mp4"))]) if os.path.isdir(vid_dir) else 0
+                found.append({"name": name, "id": gid, "source": root, "videos": vcount})
+                if gid not in db:
+                    db[gid] = {
+                        "id": gid, "name": name, "age": int(meta.get("Age", 21)),
+                        "stage": "club", "role": "club", "location": "bar",
+                        "affection": 30, "corruption": 45, "obedience": 40, "naturism": 45,
+                        "grades": 65, "fame": 25, "openness": 40, "energy": 100, "stamina": 100,
+                        "examsCompleted": 0, "backOfficeRole": "none", "costume": "",
+                        "contraception": False, "pregnantDays": 0, "postPartumDays": 0,
+                        "lactating": False, "sti": "healthy", "onLeaveDays": 0, "birthsCount": 0,
+                        "traits": meta.get("Traits", []) if isinstance(meta.get("Traits"), list) else ["GirlPack"],
+                        "bio": meta.get("Description", "GirlPack Venus's Club."),
+                        "portraits": {}, "ext_video_dir": vid_dir if os.path.isdir(vid_dir) else "",
+                    }
+                    order.append(gid)
+                elif os.path.isdir(vid_dir):
+                    db[gid]["ext_video_dir"] = vid_dir
         return found
 
-    def _scan_academy_mods():
+    def _scan_academy_mods(db, order):
         found = []
-        home = os.path.expanduser("~")
         roots = [
-            os.path.join(config.basedir, "mods_academy"),
-            os.path.join(config.basedir, "downloaded_mods"),
-            os.path.join(_repo_root(), "mods_academy"),
-            os.path.join(home, "Games", "CorruptedSchool", "downloaded_mods"),
-            os.path.join(home, "Games", "CorruptedSchool", "game", "mods"),
-            os.path.join(home, "Games", "CorruptedSchool", "game", "girls"),
-            os.path.join(home, "Games", "CorruptedSchool", "game", "mothers"),
+            os.path.normpath(os.path.join(config.basedir, "mods_academy")),
+            os.path.expanduser("~/Games/CorruptedSchool/downloaded_mods"),
+            os.path.expanduser("~/Téléchargements/CorruptedSchool/downloaded_mods"),
         ]
-        seen_manifests = set()
-        img_exts = (".webp", ".png", ".jpg", ".jpeg")
-        for r in roots:
-            if not os.path.isdir(r):
+        for root in roots:
+            if not os.path.isdir(root):
                 continue
-            for root_w, _ds, files in os.walk(r):
-                if "manifest.json" not in files:
+            for dirpath, _dn, filenames in os.walk(root):
+                if "manifest.json" not in filenames:
                     continue
-                mpath = os.path.join(root_w, "manifest.json")
-                if mpath in seen_manifests:
-                    continue
-                seen_manifests.add(mpath)
+                mpath = os.path.join(dirpath, "manifest.json")
                 try:
-                    with open(mpath, "r", encoding="utf-8", errors="ignore") as mf:
-                        m = json.load(mf)
+                    with open(mpath, "r", encoding="utf-8", errors="ignore") as f:
+                        meta = json.load(f)
                 except Exception:
-                    m = {}
-                mod_type = str(m.get("type", "")).lower()
-                if mod_type and mod_type not in ("girl", "student", "mother", "character", ""):
-                    continue
-                raw_name = m.get("character_name") or m.get("name") or os.path.basename(root_w)
-                gid = _slugify(m.get("character_id") or m.get("id") or raw_name)
-                rel_prefix = _link_ext_images("acad_" + gid, root_w)
-                portraits = {}
-                if rel_prefix:
-                    for rw2, _ds2, fs2 in os.walk(root_w):
-                        for fn in sorted(fs2):
-                            fl = fn.lower()
-                            if not fl.endswith(img_exts):
-                                continue
-                            rel = os.path.relpath(os.path.join(rw2, fn), root_w).replace("\\", "/")
-                            for key in ("clothed", "bikini", "underwear", "topless", "bare", "portrait"):
-                                if key in fl and key not in portraits:
-                                    portraits[key] = rel_prefix + "/" + rel
-                            if "clothed" not in portraits and "icon" not in fl:
-                                portraits.setdefault("fallback", rel_prefix + "/" + rel)
-                    if "clothed" not in portraits and "fallback" in portraits:
-                        portraits["clothed"] = portraits["fallback"]
-                if not portraits:
-                    continue
-                stage = "mother" if ("mother" in mod_type or "mothers" in root_w.lower()) else "academy"
-                found.append({
-                    "id": gid,
-                    "firstName": str(raw_name).split(" ")[0],
-                    "fullName": str(raw_name),
-                    "stage": stage,
-                    "age": int(m.get("age", 20) or 20),
-                    "height": int(m.get("height", 167) or 167),
-                    "origin": "academy_mod",
-                    "personality": m.get("description") or "Personnage importé depuis Corrupted-Mods Academy",
-                    "portraits": portraits,
-                    "grades": 60, "corruption": 20, "affection": 25, "obedience": 20, "fear": 5, "naturism": 15,
-                    "examsTaken": 0, "graduated": False,
-                    "openness": 20, "energy": 100, "stamina": 80, "specialty": "foreplay", "alumniDiscount": False,
-                    "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
-                    "chatHistory": [], "lifeEvents": ["Mod Corrupted Academy chargé"], "promises": [],
-                    "_ext_video_dir": root_w,
-                })
+                    meta = {}
+                name = meta.get("name") or meta.get("girl_name") or os.path.basename(dirpath)
+                gid = _slugify(meta.get("id") or name)
+                pmap = _link_ext_images(gid, os.path.join(dirpath, "images"), None)
+                if not pmap:
+                    pmap = _link_ext_images(gid, dirpath, None)
+                if pmap:
+                    custom_portrait_map[gid] = pmap
+                found.append({"name": name, "id": gid, "source": dirpath})
+                if gid not in db:
+                    db[gid] = {
+                        "id": gid, "name": name, "age": 19,
+                        "stage": "academy", "role": "student", "location": "academy",
+                        "affection": 20, "corruption": 15, "obedience": 25, "naturism": 15,
+                        "grades": 55, "fame": 10, "openness": 20, "energy": 100, "stamina": 100,
+                        "examsCompleted": 0, "backOfficeRole": "none", "costume": "",
+                        "contraception": False, "pregnantDays": 0, "postPartumDays": 0,
+                        "lactating": False, "sti": "healthy", "onLeaveDays": 0, "birthsCount": 0,
+                        "traits": ["Mod Académie"], "bio": meta.get("description", "Mod externe Corrupted Academy."),
+                        "portraits": {}, "ext_video_dir": os.path.join(dirpath, "videos") if os.path.isdir(os.path.join(dirpath, "videos")) else "",
+                    }
+                    order.append(gid)
         return found
 
     def sync_girls_from_disk():
-        fresh = load_initial_girls()
-        ext_club = _scan_club_girlpacks()
-        ext_acad = _scan_academy_mods()
-        all_sources = fresh + ext_acad + ext_club
+        global girls_db, girls_order, ext_club_packs, ext_academy_mods
+        gp_dir = os.path.join(config.basedir, "girlpacks")
+        new_db = dict(girls_db) if girls_db else {}
+        order = list(girls_order) if girls_order else []
 
-        existing_map = {g["id"]: g for g in (store.girls or [])}
-        merged = list(store.girls or [])
-        added = 0
-        for src in all_sources:
-            gid = src["id"]
-            if gid in existing_map:
-                cur = existing_map[gid]
-                if src.get("portraits"):
-                    cur_p = cur.get("portraits") or {}
-                    for pk, pv in src["portraits"].items():
-                        if pv:
-                            cur_p[pk] = pv
-                    cur["portraits"] = cur_p
-                if src.get("_ext_video_dir"):
-                    cur["_ext_video_dir"] = src["_ext_video_dir"]
-            else:
-                merged.append(src)
-                existing_map[gid] = src
-                added += 1
-        store.girls = merged
-        store.pack_scan_summary = {
-            "base": len(fresh),
-            "club_packs": len(ext_club),
-            "academy_mods": len(ext_acad),
-            "added": added,
-        }
-        return store.pack_scan_summary
+        if os.path.isdir(gp_dir):
+            for entry in sorted(os.listdir(gp_dir)):
+                fpath = os.path.join(gp_dir, entry, "fiche.json")
+                if not os.path.isfile(fpath):
+                    continue
+                try:
+                    with open(fpath, "r", encoding="utf-8") as f:
+                        raw = json.load(f)
+                    data = raw.get("girl", raw)
+                    gid = data.get("id") or entry
+                    if gid in new_db:
+                        for k in ("name", "age", "bio", "traits"):
+                            if k in data:
+                                new_db[gid][k] = data[k]
+                        continue
+                    aca = data.get("academy", {})
+                    clb = data.get("club", {})
+                    hea = data.get("health", {})
+                    prt = data.get("portraits", {})
+                    merged = {
+                        "id": gid, "name": data.get("name", gid.title()), "age": int(data.get("age", 20)),
+                        "stage": data.get("stage", "academy"),
+                        "role": data.get("role", "mother" if data.get("stage") == "mother" else "student"),
+                        "location": data.get("location", "academy"),
+                        "affection": int(aca.get("affection", 25)), "corruption": int(aca.get("corruption", 20)),
+                        "obedience": int(aca.get("obedience", 25)), "naturism": int(aca.get("naturism", 20)),
+                        "grades": int(aca.get("grades", 60)), "fame": int(aca.get("fame", 15)),
+                        "examsCompleted": int(aca.get("examsCompleted", 0)),
+                        "openness": int(clb.get("openness", max(10, int(aca.get("corruption", 20))))),
+                        "energy": int(clb.get("energy", 100)), "stamina": int(clb.get("stamina", 100)),
+                        "backOfficeRole": clb.get("backOfficeRole", "none"), "costume": "",
+                        "contraception": bool(hea.get("contraception", False)),
+                        "pregnantDays": int(hea.get("pregnantDays", 0)),
+                        "postPartumDays": int(hea.get("postPartumDays", 0)),
+                        "lactating": bool(hea.get("lactating", False)),
+                        "sti": hea.get("sti", "healthy"),
+                        "onLeaveDays": int(hea.get("onLeaveDays", 0)),
+                        "birthsCount": int(hea.get("birthsCount", 0)),
+                        "traits": data.get("traits", []), "bio": data.get("bio", ""),
+                        "portraits": {
+                            "clothed": prt.get("academyClothed") or prt.get("club") or "",
+                            "lingerie": prt.get("academyLingerie") or prt.get("academyClothed") or prt.get("club") or "",
+                            "naked": prt.get("academyNaked") or prt.get("academyLingerie") or prt.get("club") or "",
+                            "club": prt.get("club") or prt.get("academyClothed") or "",
+                        },
+                    }
+                    new_db[gid] = merged
+                    if gid not in order:
+                        order.append(gid)
+                except Exception:
+                    pass
 
-    def find_local_videos(g, direction="academy"):
-        vids = []
-        root = _repo_root()
-        exts = (".webm", ".mp4", ".mkv", ".ogv")
-        search_dirs = [
-            os.path.join(root, "girlpacks", g["id"], "videos", direction),
-            os.path.join(root, "girlpacks", g["id"], "videos"),
-        ]
-        if g.get("_ext_video_dir"):
-            search_dirs.append(g["_ext_video_dir"])
-        # Dossiers Linux Mint classiques s'ils existent
-        home = os.path.expanduser("~")
-        for base in [
-            os.path.join(home, "Games", "CorruptedSchool", "game", "videos"),
-            os.path.join(home, "Games", "Club-liberte", "Girlpacks"),
-            os.path.join(home, "Games", "Club-liberté", "Girlpacks"),
-            "/mnt/data/home-anonym/Téléchargements/CorruptedSchool/game/videos",
-            "/mnt/data/home-anonym/Téléchargements/Club-liberte/Girlpacks",
-            "/mnt/data/home-anonym/Téléchargements/Club-liberté/Girlpacks",
-            os.path.join(home, "Téléchargements", "CorruptedSchool", "game", "videos"),
-            os.path.join(home, "Téléchargements", "Club-liberté", "Girlpacks"),
-        ]:
-            if os.path.isdir(base):
-                search_dirs.append(os.path.join(base, g["id"]))
-                search_dirs.append(os.path.join(base, g["fullName"]))
-        seen = set()
-        for d in search_dirs:
-            if not os.path.isdir(d):
-                continue
-            for r, _dirs, files in os.walk(d):
-                for f in sorted(files):
-                    if f.lower().endswith(exts):
-                        full = os.path.join(r, f)
-                        if full not in seen:
-                            seen.add(full)
-                            vids.append(full)
-        return vids
+        ext_club_packs = _scan_club_girlpacks(new_db, order)
+        ext_academy_mods = _scan_academy_mods(new_db, order)
+        girls_db = new_db
+        girls_order = order
 
-    def is_eligible_graduation(g):
-        return g["stage"] == "academy" and g["grades"] >= 55 and g["corruption"] >= 35 and g["examsTaken"] >= 2
+    def load_girls_from_disk():
+        sync_girls_from_disk()
 
-    def graduate_girl_to(g, target_stage="alumni"):
-        g["graduated"] = True
-        g["alumniDiscount"] = True
-        g["stage"] = target_stage
-        # Pont de stats Académie -> Club
-        g["openness"] = max(g["openness"], min(95, int(g["corruption"] * 0.85 + g["naturism"] * 0.25)))
-        g["stamina"] = max(g["stamina"], min(100, 60 + g["examsTaken"] * 6))
-        g["lifeEvents"].append("Diplômée de Corrupted Academy (Jour %d)" % store.day)
-        store.prestige += 8
-        store.reputation += 4
-
-    def compute_club_recruit_cost(g):
-        base = 650 + g["openness"] * 6
-        if g.get("alumniDiscount"):
-            discount = 0.75 if g["grades"] >= 80 else 0.50
-            return max(0, int(base * (1.0 - discount)))
-        return base
-
-    def generate_street_girl(loc):
-        firsts = ["Léa", "Camille", "Jade", "Chloé", "Inès", "Mila", "Zoé", "Nina", "Eva", "Clara"]
-        lasts = ["Morel", "Laurent", "Mercier", "Blanc", "Garnier", "Roux", "Faure", "Dupuis"]
-        fn = random.choice(firsts)
-        ln = random.choice(lasts)
-        sample_ids = ["alexa_flexy", "alice_green", "dakota_tyler", "gina_valentina", "kira_noir", "elsa_jean"]
-        sid = random.choice(sample_ids)
-        return {
-            "id": "street_%s_%d" % (fn.lower(), random.randint(100, 999)),
-            "firstName": fn,
-            "fullName": "%s %s" % (fn, ln),
-            "stage": "street",
-            "age": random.randint(19, 24),
-            "height": random.randint(160, 176),
-            "origin": "street",
-            "personality": "Rencontrée près de %s" % loc["name"],
-            "portraits": {
-                "clothed": "academy/girls/%s/clothed.webp" % sid,
-                "bikini": "academy/girls/%s/bikini.webp" % sid,
-                "underwear": "academy/girls/%s/underwear.webp" % sid,
-                "topless": "academy/girls/%s/topless.webp" % sid,
-                "bare": "academy/girls/%s/bare.webp" % sid,
-            },
-            "grades": random.randint(45, 70),
-            "corruption": 30 if loc["id"] == "bar" else random.randint(10, 25),
-            "affection": 25,
-            "obedience": 20,
-            "fear": 0,
-            "naturism": 35 if loc["id"] == "beach" else random.randint(10, 25),
-            "examsTaken": 0, "graduated": False,
-            "openness": 45 if loc["id"] == "bar" else 25,
-            "energy": 100, "stamina": 80, "specialty": "foreplay", "alumniDiscount": False,
-            "contraception": "none", "pregnant": False, "pregnancyDay": 0, "lactating": False, "sti": False, "onLeaveDays": 0, "births": 0,
-            "chatHistory": [], "lifeEvents": ["Rencontrée à %s (Jour %d)" % (loc["name"], store.day)], "promises": [],
-        }
-
-    def spawn_booth_clients(count):
-        names = ["Marc V.", "Lucas D.", "Don Vittorio", "Inspecteur Moreau", "Julien R.", "Alexandre K."]
-        acts = [("foreplay", "Préliminaires", 160), ("oral", "Service Oral", 240), ("sex", "Service Complet", 360)]
-        finishers = ["Classique", "Gorge profonde", "Visage", "Intérieur"]
-        res = []
-        for i in range(1, count + 1):
-            roll = random.random()
-            ctype = "MAFIA" if roll < 0.16 else ("POLICE" if roll < 0.28 else ("VIP" if roll < 0.55 else "STANDARD"))
-            act_id, act_lbl, pay = random.choice(acts)
-            if ctype == "VIP":
-                pay = int(pay * 1.5)
-            elif ctype == "MAFIA":
-                pay = int(pay * 1.8)
-            res.append({
-                "booth": i,
-                "clientName": random.choice(names),
-                "clientType": ctype,
-                "actId": act_id,
-                "actLabel": act_lbl,
-                "payout": pay,
-                "finisher": random.choice(finishers),
-                "girlId": None,
-                "status": "waiting",  # waiting, active, done
-                "drinkServed": False,
-            })
-        return res
-
-    def resolve_booth(b):
-        if not b.get("girlId"):
-            return
-        g = next((x for x in store.girls if x["id"] == b["girlId"]), None)
-        if not g:
-            return
-        bonus = 1.25 if b["drinkServed"] else 1.0
-        if g["pregnant"] or g["lactating"]:
-            bonus += 0.35
-        earned = int(b["payout"] * bonus)
-        store.money += earned
-        store.reputation += 2
-        g["energy"] = max(5, g["energy"] - 18)
-        g["openness"] = min(100, g["openness"] + 3)
-
-        # Risque grossesse & MST selon contraception
-        if b["actId"] == "sex" and not g["pregnant"]:
-            preg_chance = 0.20 if g["contraception"] == "none" else (0.04 if g["contraception"] == "condom" else 0.01)
-            if random.random() < preg_chance:
-                g["pregnant"] = True
-                g["pregnancyDay"] = 1
-                g["lifeEvents"].append("Début de grossesse (Jour %d)" % store.day)
-                renpy.notify("%s attend un heureux événement !" % g["fullName"])
-        if g["contraception"] != "condom" and random.random() < 0.06:
-            g["sti"] = True
-            renpy.notify("Alerte Infirmerie : %s a besoin d'un dépistage." % g["fullName"])
-
-        b["status"] = "done"
-        renpy.notify("+%d$ en Cabine #%d (%s)" % (earned, b["booth"], g["fullName"]))
-
-    def advance_phase_step():
-        store.phase_idx += 1
-        if store.phase_idx >= len(PHASES):
-            store.phase_idx = 0
-            store.day += 1
-            # Progression journalière : repos, grossesses, congés, litiges
-            for g in store.girls:
-                g["energy"] = min(100, g["energy"] + 40)
-                if g["onLeaveDays"] > 0:
-                    g["onLeaveDays"] -= 1
-                if g["pregnant"]:
-                    g["pregnancyDay"] += 1
-                    if g["pregnancyDay"] >= 10:
-                        g["pregnant"] = False
-                        g["pregnancyDay"] = 0
-                        g["lactating"] = True
-                        g["onLeaveDays"] = 2
-                        g["births"] += 1
-                        store.pending_birth_girl_id = g["id"]
-            # Rafraîchir les cabines pour la nouvelle journée
-            store.booths = spawn_booth_clients(store.booth_count)
-            # Revenu passif sponsors
-            store.money += 180 + store.prestige * 3
-            renpy.notify("Nouveau jour : Jour %d !" % store.day)
-        else:
-            renpy.notify("Phase : %s (Jour %d)" % (PHASES[store.phase_idx], store.day))
-
-    def detect_ollama_model():
-        try:
-            req = urllib.request.Request("http://127.0.0.1:11434/api/tags", method="GET")
-            with urllib.request.urlopen(req, timeout=1.5) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                models = [m.get("name") for m in data.get("models", []) if m.get("name")]
-                if models:
-                    for pref in ["qwen3.5-abliterated", "dolphin3", "qwen3.5", "qwen3"]:
-                        for m in models:
-                            if pref in m.lower():
-                                return m
-                    return models[0]
-        except Exception:
-            pass
+    def get_girl(gid=None):
+        if gid is None:
+            gid = active_girl_id
+        if gid in girls_db:
+            return girls_db[gid]
+        if girls_order:
+            return girls_db[girls_order[0]]
         return None
 
-    def ask_ollama_girl(g, user_msg):
-        model = store.ollama_model or detect_ollama_model()
-        if not model:
-            # Fallback intelligent hors-ligne
-            g["affection"] = min(100, g["affection"] + 3)
-            return "%s te sourit doucement : « %s... J'aime quand tu viens me parler directement ici. » (Mode hors-ligne — lance Ollama pour les réponses IA complètes)" % (g["firstName"], user_msg[:45])
-        store.ollama_model = model
-        sys_prompt = (
-            "Tu es %s (%d ans) dans un jeu Visual Novel (Corrupted Academy & Venus's Club). "
-            "Personnalité: %s. Affection:%d%%, Obéissance:%d%%, Ouverture:%d%%. "
-            "Réponds à la 1re personne en français naturel, immersif et expressif (2 à 4 phrases max)."
-        ) % (g["fullName"], g["age"], g["personality"], g["affection"], g["obedience"], g["openness"])
+    def get_girl_portrait(gid, mode="auto"):
+        g = get_girl(gid)
+        if not g:
+            return "academy/girls/elsa_jean/clothed.webp"
+        if gid in custom_portrait_map:
+            pmap = custom_portrait_map[gid]
+            if mode == "naked":
+                return pmap.get("naked") or pmap.get("default")
+            if mode == "lingerie":
+                return pmap.get("lingerie") or pmap.get("default")
+            return pmap.get("clothed") or pmap.get("default")
+        p = g.get("portraits", {})
+        if mode == "auto":
+            if g["stage"] == "club":
+                rel = p.get("club") or p.get("clothed")
+            elif g["naturism"] >= 65:
+                rel = p.get("naked") or p.get("lingerie") or p.get("clothed")
+            elif g["naturism"] >= 35:
+                rel = p.get("lingerie") or p.get("clothed")
+            else:
+                rel = p.get("clothed") or p.get("club")
+        else:
+            rel = p.get(mode) or p.get("clothed") or p.get("club")
+        if rel:
+            rel = rel.lstrip("/")
+            if rel.startswith("assets/"):
+                rel = rel[7:]
+            if os.path.exists(os.path.join(_repo_asset_dir(), rel)):
+                return rel
+        return "academy/girls/elsa_jean/clothed.webp"
 
-        msgs = [{"role": "system", "content": sys_prompt}]
-        for h in g["chatHistory"][-6:]:
-            msgs.append(h)
-        msgs.append({"role": "user", "content": user_msg})
+    def stage_label(stage):
+        return {
+            "academy": "Élève Académie",
+            "mother": "Mère / PTA",
+            "street": "En ville",
+            "club": "Recrue Club",
+        }.get(stage, stage)
 
-        payload = {
-            "model": model,
-            "messages": msgs,
-            "stream": False,
-            "keep_alive": "15m",
-            "options": {"num_ctx": 2048, "num_predict": 180, "temperature": 0.8},
+    def stage_girls(stages):
+        return [girls_db[gid] for gid in girls_order if gid in girls_db and girls_db[gid]["stage"] in stages]
+
+    def can_graduate(g):
+        return g["stage"] == "academy" and g["grades"] >= 70 and (g["corruption"] >= 40 or g["examsCompleted"] >= 3)
+
+    def graduate_girl(gid):
+        global last_event_msg
+        g = get_girl(gid)
+        if not g:
+            return
+        g["stage"] = "club"
+        g["openness"] = max(g["openness"], int((g["corruption"] + g["naturism"]) / 2))
+        g["energy"] = 100
+        last_event_msg = "🎓 %s est diplômée et rejoint le Venus's Club (Ouverture %d) !" % (g["name"], g["openness"])
+
+    def recruit_girl(gid, to_stage="academy", cost=0):
+        global money, last_event_msg
+        g = get_girl(gid)
+        if not g:
+            return False
+        if cost > 0 and money < cost:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % cost
+            return False
+        money -= cost
+        g["stage"] = to_stage
+        g["energy"] = 100
+        last_event_msg = "✨ %s recrutée (%s) !" % (g["name"], stage_label(to_stage))
+        return True
+
+    def policy_unlocked(pol_id):
+        return pol_id in unlocked_policies
+
+    def buy_policy(pol_id):
+        global money, last_event_msg
+        pol = next((p for p in CLUB_POLICIES_LIST if p["id"] == pol_id), None)
+        if not pol or pol_id in unlocked_policies:
+            return
+        if money < pol["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$ requis pour %s)." % (pol["cost"], pol["name"])
+            return
+        money -= pol["cost"]
+        unlocked_policies.append(pol_id)
+        last_event_msg = "📜 Politique débloquée : %s ! Les clients en cabine peuvent désormais la demander." % pol["name"]
+
+    def buy_club_improvement(imp_id):
+        global money, club_rep, connections, last_event_msg
+        imp = next((i for i in CLUB_IMPROVEMENTS_LIST if i["id"] == imp_id), None)
+        if not imp:
+            return
+        lvl = club_improvements.get(imp_id, 0)
+        if lvl >= imp["max"]:
+            return
+        cost = imp["prices"][lvl]
+        if money < cost:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % cost
+            return
+        money -= cost
+        club_improvements[imp_id] = lvl + 1
+        club_rep = min(100, club_rep + 4)
+        connections += 3
+        sub = imp["subs"][lvl]
+        last_event_msg = "🏗 Travaux terminés : %s (niv %d — %s) !" % (imp["name"], lvl + 1, sub)
+        if imp_id == "new_booths":
+            spawn_booth_clients()
+
+    def buy_crime_service(srv_id):
+        global money, last_event_msg
+        srv = next((s for s in CRIME_SERVICES_LIST if s["id"] == srv_id), None)
+        if not srv or srv_id in active_crime_services:
+            return
+        if money < srv["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % srv["cost"]
+            return
+        money -= srv["cost"]
+        active_crime_services.append(srv_id)
+        last_event_msg = "🕶 Service activé : %s (%d$/jour)." % (srv["name"], srv["fee"])
+
+    def buy_costume(cos_id):
+        global money, last_event_msg
+        cos = next((c for c in CLUB_COSTUMES_LIST if c["id"] == cos_id), None)
+        if not cos or cos_id in owned_costumes:
+            return
+        cost = int(cos["cost"] * (0.8 if "sp_boutique" in active_sponsors else 1.0))
+        if money < cost:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % cost
+            return
+        money -= cost
+        owned_costumes.append(cos_id)
+        last_event_msg = "👗 Tenue achetée : %s !" % cos["name"]
+
+    def equip_costume(gid, cos_id):
+        g = get_girl(gid)
+        if g:
+            g["costume"] = "" if g.get("costume") == cos_id else cos_id
+
+    def buy_academy_rule(rule_id):
+        global money, pta_suspicion, academy_prestige, last_event_msg
+        r = next((x for x in ACADEMY_RULES_LIST if x["id"] == rule_id), None)
+        if not r or rule_id in active_academy_rules:
+            return
+        if academy_prestige < r["reqPres"]:
+            last_event_msg = "Prestige insuffisant (%d requis)." % r["reqPres"]
+            return
+        if money < r["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % r["cost"]
+            return
+        money -= r["cost"]
+        active_academy_rules.append(rule_id)
+        pta_suspicion = min(100, pta_suspicion + r["pta"])
+        for g in stage_girls(["academy"]):
+            g["corruption"] = min(100, g["corruption"] + r["cor"])
+            g["naturism"] = min(100, g["naturism"] + r["nat"])
+        last_event_msg = "⚖ Règle votée : %s ! (Suspicion PTA +%d)" % (r["name"], r["pta"])
+
+    def sign_sponsor(sp_id):
+        global academy_prestige, last_event_msg
+        sp = next((x for x in ACADEMY_SPONSORS_LIST if x["id"] == sp_id), None)
+        if not sp or sp_id in active_sponsors:
+            return
+        if academy_prestige < sp["reqPres"]:
+            last_event_msg = "Prestige insuffisant (%d requis)." % sp["reqPres"]
+            return
+        active_sponsors.append(sp_id)
+        last_event_msg = "🤝 Sponsor signé : %s (+%d$/semaine) !" % (sp["name"], sp["pay"])
+
+    def buy_academy_upgrade(uid):
+        global money, academy_prestige, pta_suspicion, last_event_msg
+        u = next((x for x in ACADEMY_UPGRADES_LIST if x["id"] == uid), None)
+        if not u or uid in active_academy_upgrades:
+            return
+        if money < u["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$)." % u["cost"]
+            return
+        money -= u["cost"]
+        active_academy_upgrades.append(uid)
+        academy_prestige = min(100, academy_prestige + u["pres"])
+        if uid == "acad_gym":
+            for g in stage_girls(["academy"]):
+                g["naturism"] = min(100, g["naturism"] + 6)
+        if uid == "acad_lounge":
+            pta_suspicion = max(0, pta_suspicion - 15)
+        last_event_msg = "🏫 Bâtiment amélioré : %s (+%d Prestige) !" % (u["name"], u["pres"])
+
+    def buy_personal_upgrade(pid):
+        global money, academy_prestige, club_rep, last_event_msg
+        p = next((x for x in PERSONAL_UPGRADES_LIST if x["id"] == pid), None)
+        if not p or pid in owned_personal_upgrades:
+            return
+        if money < p["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$)." % p["cost"]
+            return
+        money -= p["cost"]
+        owned_personal_upgrades.append(pid)
+        if pid == "pers_reputation":
+            academy_prestige = min(100, academy_prestige + 10)
+            club_rep = min(100, club_rep + 10)
+        last_event_msg = "⭐ Compétence acquise : %s !" % p["name"]
+
+    def resolve_conflict(cid, mode="mediate"):
+        global money, last_event_msg
+        idx = next((i for i, x in enumerate(conflicts_list) if x["id"] == cid), None)
+        if idx is None:
+            return
+        cf = conflicts_list[idx]
+        if mode == "gift":
+            if money < 150:
+                last_event_msg = "150$ requis."
+                return
+            money -= 150
+        for gid in (cf["a"], cf["b"]):
+            g = get_girl(gid)
+            if g:
+                g["affection"] = min(100, g["affection"] + 5)
+        conflicts_list.pop(idx)
+        last_event_msg = "🕊 Conflit apaisé (%s)." % cf["title"]
+
+    def get_girl_videos(gid):
+        g = get_girl(gid)
+        if not g:
+            return []
+        vdir = g.get("ext_video_dir", "")
+        if not vdir or not os.path.isdir(vdir):
+            return []
+        return sorted([
+            os.path.join(vdir, f) for f in os.listdir(vdir)
+            if f.lower().endswith((".webm", ".mp4", ".mkv"))
+        ])
+
+    def buy_ubuy_gift(gid, item_id):
+        global money, last_event_msg
+        g = get_girl(gid)
+        it = next((x for x in UBUY_ITEMS_LIST if x["id"] == item_id), None)
+        if not g or not it:
+            return
+        if money < it["cost"]:
+            last_event_msg = "Fonds insuffisants (%d$ requis)." % it["cost"]
+            return
+        money -= it["cost"]
+        g["affection"] = min(100, g["affection"] + it["aff"])
+        g["corruption"] = min(100, g["corruption"] + it["cor"])
+        g["naturism"] = min(100, g["naturism"] + it["nat"])
+        last_event_msg = "🎁 %s offert à %s !" % (it["name"], g["name"])
+
+    def girl_consents_to_act(g, act_id):
+        pol = next((p for p in CLUB_POLICIES_LIST if p["id"] == act_id), None)
+        if not pol:
+            return (True, "")
+        eff_open = g["openness"] + (12 if "negotiator" in active_crime_services else 0)
+        if eff_open < pol["minOpen"]:
+            return (False, "Ouverture %d/%d requise" % (eff_open, pol["minOpen"]))
+        return (True, "")
+
+    def available_finishers():
+        fins = [p for p in CLUB_POLICIES_LIST if p["cat"] == "finisher" and p["id"] in unlocked_policies]
+        if not fins:
+            fins = [{"id": "none_finish", "name": "Fin classique (Pourboire standard)", "minOpen": 0}]
+        return fins
+
+    def spawn_booth_clients():
+        global booth_clients
+        total_booths = 2 + club_improvements.get("new_booths", 0)
+        act_pols = [p for p in CLUB_POLICIES_LIST if p["cat"] != "finisher" and p["id"] in unlocked_policies]
+        if not act_pols:
+            act_pols = [CLUB_POLICIES_LIST[0]]
+        types = ["VIP", "Mafia", "Touriste", "Habitué", "Inspecteur"]
+        helps = [None, None, "drink", "cigarettes", "condoms", "drugs"]
+        auto_map = {
+            "drink": "auto_drinks" in active_crime_services or club_improvements.get("bar", 0) >= 5,
+            "cigarettes": "auto_cigs" in active_crime_services,
+            "condoms": "auto_condoms" in active_crime_services,
+            "drugs": "auto_drugs" in active_crime_services,
         }
-        if "qwen3" in model.lower():
-            payload["think"] = False
+        new_map = {}
+        for i in range(1, total_booths + 1):
+            if i in booth_clients and booth_clients[i].get("assigned_gid"):
+                new_map[i] = booth_clients[i]
+                continue
+            pol = random.choice(act_pols)
+            ctype = random.choice(types)
+            pay = int(95 + pol["minOpen"] * 3.5 + (60 if ctype in ("VIP", "Mafia") else 0))
+            htype = random.choice(helps)
+            new_map[i] = {
+                "booth": i, "type": ctype, "act_id": pol["id"], "act": pol["name"],
+                "pay": pay, "repGain": 2 + (2 if ctype == "VIP" else 0),
+                "helpType": htype, "helpResolved": auto_map.get(htype, False) if htype else True,
+                "assigned_gid": None,
+            }
+        booth_clients = new_map
 
-        try:
-            req = urllib.request.Request(
-                "http://127.0.0.1:11434/api/chat",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-                reply = (raw.get("message") or {}).get("content", "").strip()
-                reply = re.sub(r"<think>[\s\S]*?</think>", "", reply, flags=re.IGNORECASE).strip()
-                if not reply:
-                    reply = "Elle hoche la tête avec un petit sourire complice."
-                g["chatHistory"].append({"role": "user", "content": user_msg})
-                g["chatHistory"].append({"role": "assistant", "content": reply})
-                g["affection"] = min(100, g["affection"] + 4)
-                return reply
-        except Exception as e:
-            return "%s te regarde attentivement. (Erreur Ollama : %s)" % (g["firstName"], str(e)[:60])
+    def resolve_booth_help(booth_idx):
+        global money, last_event_msg
+        cl = booth_clients.get(booth_idx)
+        if not cl or cl.get("helpResolved"):
+            return
+        cl["helpResolved"] = True
+        cl["pay"] += 45
+        last_event_msg = "🍸 Service en Cabine #%d assuré (+45$ de pourboire)." % booth_idx
 
-default day = 1
-default phase_idx = 0
-default money = 3500
-default prestige = 25
-default reputation = 25
-default assistant_points = 12
-default booth_count = 3
-default legal_risk = 10
-default girls = load_initial_girls()
-default unlocked_policies = ["lapdance"]
-default booths = spawn_booth_clients(3)
-default conflicts = [{"id": "c1", "g1": "elsa_jean", "g2": "piper_perri", "reason": "Rivalité en loge VIP", "severity": 45}]
-default lawsuits = []
-default selected_girl_id = "elsa_jean"
-default current_loc_id = "academy"
-default hovered_tip = "Clique sur un lieu pour explorer, recruter ou passer au Venus's Club."
-default ollama_model = None
-default pending_birth_girl_id = None
-default babies_in_club = 0
-default babies_in_academy = 0
-default babies_adopted = 0
-default current_screen_name = "city_map_screen"
-default class_page = 0
-default pack_scan_summary = {"base": 0, "club_packs": 0, "academy_mods": 0, "added": 0}
+    def start_booth_service(booth_idx, gid):
+        global pending_finisher_booth, last_event_msg
+        g = get_girl(gid)
+        cl = booth_clients.get(booth_idx)
+        if not g or not cl:
+            return
+        if g["onLeaveDays"] > 0 or g["postPartumDays"] > 0:
+            last_event_msg = "%s est en congé / repos." % g["name"]
+            return
+        if g["energy"] < 20:
+            last_event_msg = "%s est trop fatiguée (%d%% énergie)." % (g["name"], g["energy"])
+            return
+        ok, reason = girl_consents_to_act(g, cl["act_id"])
+        if not ok:
+            last_event_msg = "❌ %s refuse %s (%s)." % (g["name"], cl["act"], reason)
+            return
+        cl["assigned_gid"] = gid
+        pending_finisher_booth = booth_idx
 
-label after_load:
-    $ sync_girls_from_disk()
-    return
+    def complete_booth_service(booth_idx, finisher_id="none_finish"):
+        global money, club_rep, connections, total_clients_served, pending_finisher_booth, last_event_msg
+        cl = booth_clients.get(booth_idx)
+        if not cl or not cl.get("assigned_gid"):
+            return
+        g = get_girl(cl["assigned_gid"])
+        cos = g.get("costume", "")
+        mult = 1.0
+        if "accounting" in [girls_db[k]["backOfficeRole"] for k in girls_db]:
+            mult += 0.15
+        if cl["type"] == "Mafia" and "patronage" in active_crime_services:
+            mult += 0.35
+        if "coach" in active_crime_services:
+            mult += 0.20
+        if cos in ("costume_earnings", "costume_all"):
+            mult += 0.25
+        if cl.get("helpType") == "drink" and cl.get("helpResolved"):
+            mult += 0.15 * club_improvements.get("bar", 0)
+        if finisher_id != "none_finish":
+            mult += 0.30
+        pay = int(cl["pay"] * mult)
+        e_loss = max(10, int(24 * (1.0 - 0.12 * club_improvements.get("maid", 0)) * (0.75 if cos in ("costume_energy", "costume_all") else 1.0)))
+        g["energy"] = max(0, g["energy"] - e_loss)
+        op_gain = 4 if cos in ("costume_skill", "costume_all") else 2
+        g["openness"] = min(100, g["openness"] + op_gain)
+        g["fame"] = min(100, g["fame"] + 2)
+        rep_gain = cl["repGain"] + (2 if cos in ("costume_rep", "costume_all") else 0) + int(club_improvements.get("advertisements", 0))
+        club_rep = min(100, club_rep + rep_gain)
+        connections += 1 + club_improvements.get("secretary", 0)
+        money += pay
+        total_clients_served += 1
+
+        if finisher_id in ("creampie", "group_finish") and not g["contraception"] and g["pregnantDays"] == 0:
+            if random.random() < 0.35:
+                g["pregnantDays"] = 1
+                last_event_msg = "💵 +%d$ en Cabine #%d ! 🤰 %s vient de tomber enceinte !" % (pay, booth_idx, g["name"])
+            else:
+                last_event_msg = "💵 %s termine la Cabine #%d (+%d$, %d%% énergie)." % (g["name"], booth_idx, pay, g["energy"])
+        else:
+            last_event_msg = "💵 %s termine la Cabine #%d (+%d$, %d%% énergie)." % (g["name"], booth_idx, pay, g["energy"])
+
+        if cl["type"] == "Inspecteur" and club_improvements.get("security", 0) == 0 and random.random() < 0.25:
+            lawsuits_list.append({"id": "l_%d_%d" % (game_day, booth_idx), "title": "Plainte Inspecteur", "fine": 600, "daysLeft": 3})
+
+        pending_finisher_booth = -1
+        del booth_clients[booth_idx]
+        spawn_booth_clients()
+
+    def run_health_check(gid):
+        global money, last_event_msg
+        g = get_girl(gid)
+        if not g:
+            return
+        if money < 80:
+            last_event_msg = "Fonds insuffisants (80$)."
+            return
+        money -= 80
+        g["sti"] = "healthy"
+        last_event_msg = "🩺 Bilan médical complet pour %s : apte (RAS)." % g["name"]
+
+    def toggle_contraception(gid):
+        global money, last_event_msg
+        g = get_girl(gid)
+        if not g:
+            return
+        if not g["contraception"]:
+            if money < 60:
+                last_event_msg = "60$ requis."
+                return
+            money -= 60
+        g["contraception"] = not g["contraception"]
+        last_event_msg = "💊 Contraception %s pour %s." % ("activée" if g["contraception"] else "arrêtée", g["name"])
+
+    def resolve_lawsuit(lid, mode="settle"):
+        global money, connections, club_rep, last_event_msg
+        idx = next((i for i, x in enumerate(lawsuits_list) if x["id"] == lid), None)
+        if idx is None:
+            return
+        law = lawsuits_list[idx]
+        if mode == "settle":
+            if money < law["fine"]:
+                last_event_msg = "Fonds insuffisants (%d$)." % law["fine"]
+                return
+            money -= law["fine"]
+            lawsuits_list.pop(idx)
+            last_event_msg = "⚖ Litige réglé à l'amiable (-%d$)." % law["fine"]
+        elif mode == "influence":
+            if connections < 10:
+                last_event_msg = "10 Connexions requises."
+                return
+            connections -= 10
+            lawsuits_list.pop(idx)
+            last_event_msg = "🎩 Litige classé sans suite grâce à vos Connexions !"
+
+    def claim_nicole_mission(mid):
+        global money, nicole_ap, last_event_msg
+        m = next((x for x in NICOLE_MISSIONS_LIST if x["id"] == mid), None)
+        if not m or mid in claimed_missions:
+            return
+        val = {
+            "clientsServed": total_clients_served,
+            "examsDone": total_exams_done,
+            "graduatedCount": len(stage_girls(["club"])),
+            "policiesCount": len(unlocked_policies),
+        }.get(m["stat"], 0)
+        if val < m["target"]:
+            last_event_msg = "Objectif non atteint (%d / %d)." % (val, m["target"])
+            return
+        claimed_missions.append(mid)
+        money += m["rewardMoney"]
+        nicole_ap += m["rewardAP"]
+        last_event_msg = "🏆 Mission validée : +%d$ & +%d PA Nicole !" % (m["rewardMoney"], m["rewardAP"])
+
+    def advance_phase(force_next_day=False):
+        global phase_idx, game_day, money, pta_suspicion, academy_prestige, last_event_msg
+        if force_next_day:
+            phase_idx = 3
+        phase_idx += 1
+        logs = []
+        if phase_idx >= len(PHASES):
+            phase_idx = 0
+            game_day += 1
+            logs.append("☀ Jour %d" % game_day)
+            ## Revenus Académie & Sponsors
+            if "rule_tuition_1" in active_academy_rules:
+                tu = 120 * len(stage_girls(["academy"]))
+                money += tu
+                if tu:
+                    logs.append("Scolarité +%d$" % tu)
+            if game_day % 7 == 0 and active_sponsors:
+                sp_pay = sum(s["pay"] for s in ACADEMY_SPONSORS_LIST if s["id"] in active_sponsors)
+                money += sp_pay
+                logs.append("Sponsors +%d$" % sp_pay)
+            ## Placements Power Broker
+            if club_investments > 0:
+                div = int(club_investments * 0.08)
+                money += div
+                logs.append("Dividendes +%d$" % div)
+            ## Back-office & frais Crime Services
+            bo_roles = [girls_db[k]["backOfficeRole"] for k in girls_db if girls_db[k]["stage"] == "club"]
+            if "bar" in bo_roles:
+                money += 250
+                logs.append("Bar BO +250$")
+            if "advertising" in bo_roles:
+                club_rep_add = 3
+                logs.append("Promo BO +3 Rep")
+            fee_tot = sum(s["fee"] for s in CRIME_SERVICES_LIST if s["id"] in active_crime_services)
+            if fee_tot > 0:
+                money -= fee_tot
+                logs.append("Services Crime -%d$" % fee_tot)
+            ## PTA Shield
+            if "pta_shield" in active_crime_services and pta_suspicion > 0:
+                pta_suspicion = max(0, pta_suspicion - 12)
+                logs.append("Couverture PTA -12 suspicion")
+            ## Santé & Repos
+            lounge_bonus = 10 * club_improvements.get("dressing_room", 0)
+            morale_bonus = 12 if "morale" in bo_roles else 0
+            for g in girls_db.values():
+                g["energy"] = min(100, g["energy"] + 35 + lounge_bonus + morale_bonus)
+                if "training" in bo_roles and g["stage"] == "club":
+                    g["openness"] = min(100, g["openness"] + 4)
+                if g["onLeaveDays"] > 0:
+                    g["onLeaveDays"] -= 1
+                if g["postPartumDays"] > 0:
+                    g["postPartumDays"] -= 1
+                if g["pregnantDays"] > 0:
+                    g["pregnantDays"] += 1
+                    if g["pregnantDays"] > 10:
+                        g["pregnantDays"] = 0
+                        g["postPartumDays"] = 2
+                        g["lactating"] = True
+                        g["birthsCount"] += 1
+                        logs.append("👶 %s a accouché ! (Lactation activée)" % g["name"])
+            for law in lawsuits_list:
+                law["daysLeft"] -= 1
+            c_girls = stage_girls(["club"])
+            if len(c_girls) >= 2 and "morale" not in bo_roles and not conflicts_list and random.random() < 0.20:
+                a, b = c_girls[0], c_girls[1]
+                conflicts_list.append({"id": "cf_%d" % game_day, "a": a["id"], "b": b["id"], "title": "%s vs %s" % (a["name"], b["name"])})
+                logs.append("⚡ Tension en loges : %s vs %s" % (a["name"], b["name"]))
+            spawn_booth_clients()
+        else:
+            logs.append("🕒 %s (Jour %d)" % (PHASES[phase_idx], game_day))
+        last_event_msg = " · ".join(logs) if logs else "Phase avancée."
