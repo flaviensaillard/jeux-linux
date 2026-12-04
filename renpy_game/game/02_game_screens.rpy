@@ -298,6 +298,7 @@ screen club_booths_screen():
     use player_hud("booths")
 
     $ active_club_girls = [g for g in girls if g["stage"] == "club" and g["onLeaveDays"] == 0 and g["energy"] >= 15]
+    $ club_pick_id = selected_girl_id if any(g["id"] == selected_girl_id for g in active_club_girls) else (active_club_girls[0]["id"] if active_club_girls else None)
 
     vbox:
         xpos 40
@@ -340,7 +341,7 @@ screen club_booths_screen():
                             for g in active_club_girls:
                                 button:
                                     xfill True
-                                    selected (selected_girl_id == g["id"])
+                                    selected (club_pick_id == g["id"])
                                     action SetVariable("selected_girl_id", g["id"])
                                     hbox:
                                         spacing 12
@@ -375,8 +376,11 @@ screen club_booths_screen():
                                 if b["status"] == "done":
                                     text "✅ Prestation terminée et encaissée !" size 19 bold True color "#34d399"
                                 elif not b["girlId"]:
-                                    text "Aucune hôtesse assignée." size 17 color "#94a3b8"
-                                    textbutton "Assigner l'hôtesse sélectionnée" action [SetDict(b, "girlId", selected_girl_id), SetDict(b, "status", "active")] text_size 18
+                                    if club_pick_id:
+                                        text "Aucune hôtesse assignée." size 17 color "#94a3b8"
+                                        textbutton "Assigner l'hôtesse sélectionnée" action [SetDict(b, "girlId", club_pick_id), SetDict(b, "status", "active")] text_size 18
+                                    else:
+                                        text "Aucune hôtesse disponible (recrute ou repose l'équipe)." size 16 color "#fb7185"
                                 else:
                                     $ bgirl = next((x for x in girls if x["id"] == b["girlId"]), None)
                                     $ bname = bgirl["fullName"] if bgirl else b["girlId"]

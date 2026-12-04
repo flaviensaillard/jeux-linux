@@ -292,8 +292,11 @@ screen preferences():
                 textbutton _("Plein Écran") action Preference("display", "fullscreen")
             text _("Vitesse du texte") size 30 bold True color "#38bdf8"
             bar value Preference("text speed") xsize 600
-            text _("Volume Audio") size 30 bold True color "#38bdf8"
-            bar value Preference("all mixer") xsize 600
+            text _("Volume Général") size 30 bold True color "#38bdf8"
+            bar value Preference("main volume") xsize 600
+            text _("Musique / Effets") size 26 bold True color "#38bdf8"
+            bar value Preference("music volume") xsize 600
+            bar value Preference("sound volume") xsize 600
 
 screen history():
     tag menu

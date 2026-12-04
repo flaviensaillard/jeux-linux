@@ -32,7 +32,16 @@ if [ -n "$RENPY_ENGINE_DIR" ]; then
   if [ -x "$PY_BIN" ]; then
     ln -sfn "$RENPY_ENGINE_DIR/renpy" "$RENPY_GAME/renpy"
     ln -sfn "$RENPY_ENGINE_DIR/lib" "$RENPY_GAME/lib"
-    exec "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
+    set +e
+    "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ] && [ -z "${RENPY_RENDERER:-}" ]; then
+      echo "⚠ Retour en mode compatible (gles2)..."
+      RENPY_RENDERER=gles2 "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@" || \
+      RENPY_RENDERER=sw "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
+    fi
+    exit 0
   fi
 fi
 
