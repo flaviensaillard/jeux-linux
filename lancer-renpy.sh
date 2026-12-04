@@ -40,14 +40,8 @@ if [ -n "$RENPY_ENGINE_DIR" ]; then
     rc=$?
     set -e
     if [ "$rc" -ne 0 ]; then
-      echo "⚠ Erreur OpenGL/GLX détectée — bascule en mode compatible (Mesa software / safe-mode)..."
-      set +e
-      LIBGL_ALWAYS_SOFTWARE=1 "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
-      rc2=$?
-      set -e
-      if [ "$rc2" -ne 0 ]; then
-        "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" --safe-mode "$@"
-      fi
+      echo "⚠ Erreur OpenGL/GLX détectée — bascule automatique en rendu Mesa compatible..."
+      __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
     fi
     exit 0
   fi
