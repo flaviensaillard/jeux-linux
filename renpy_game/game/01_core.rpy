@@ -27,7 +27,10 @@ init -1 python:
     ]
 
     def _repo_root():
-        # renpy_game/ -> parent = repo root
+        # Supporte le zip autonome (renpy_game/girlpacks) ET le repo Git (../girlpacks)
+        local_gp = os.path.join(config.basedir, "girlpacks")
+        if os.path.isdir(local_gp):
+            return config.basedir
         return os.path.abspath(os.path.join(config.basedir, ".."))
 
     def _normalize_asset_path(p):
