@@ -169,6 +169,9 @@ init -1 python:
         # Dossiers Linux Mint classiques s'ils existent
         home = os.path.expanduser("~")
         for base in [
+            "/mnt/data/home-anonym/Téléchargements/CorruptedSchool/game/videos",
+            "/mnt/data/home-anonym/Téléchargements/Club-liberte/Girlpacks",
+            "/mnt/data/home-anonym/Téléchargements/Club-liberté/Girlpacks",
             os.path.join(home, "Téléchargements", "CorruptedSchool", "game", "videos"),
             os.path.join(home, "Téléchargements", "Club-liberté", "Girlpacks"),
         ]:

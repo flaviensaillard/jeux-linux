@@ -13,6 +13,7 @@ ln -sfn "$ROOT_DIR/public/assets/club" "$RENPY_GAME/game/images/club"
 RENPY_ENGINE_DIR=""
 for candidate in \
   "${RENPY_HOME:-}" \
+  "/mnt/data/home-anonym/Téléchargements/CorruptedSchool" \
   "$HOME/Téléchargements/CorruptedSchool" \
   "$HOME/Downloads/CorruptedSchool" \
   "$HOME/renpy" \
