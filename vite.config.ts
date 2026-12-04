@@ -288,21 +288,42 @@ function localGameBridgePlugin(): Plugin {
           const timer = setTimeout(() => controller.abort(), 35000);
 
           try {
-            const ollamaRes = await fetch(`${baseUrl}/api/chat`, {
+            const payloadBase: Record<string, unknown> = {
+              model,
+              messages,
+              stream: false,
+              keep_alive: '15m',
+              options: {
+                temperature,
+                num_ctx: 2048,
+                num_predict: 220,
+              },
+            };
+
+            let ollamaRes = await fetch(`${baseUrl}/api/chat`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               signal: controller.signal,
-              body: JSON.stringify({
-                model,
-                messages,
-                stream: false,
-                options: { temperature },
-              }),
+              body: JSON.stringify(
+                /qwen3/i.test(model) ? { ...payloadBase, think: false } : payloadBase,
+              ),
             });
+
+            // Si une ancienne version d'Ollama rejette `think: false`, retenter sans ce champ
+            if (!ollamaRes.ok && /qwen3/i.test(model) && ollamaRes.status === 400) {
+              ollamaRes = await fetch(`${baseUrl}/api/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify(payloadBase),
+              });
+            }
+
             clearTimeout(timer);
             if (ollamaRes.ok) {
               const data = (await ollamaRes.json()) as { message?: { content?: string } };
-              const reply = data.message?.content?.trim();
+              const rawReply = data.message?.content ?? '';
+              const reply = rawReply.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
               if (reply) {
                 res.end(JSON.stringify({ ok: true, reply, provider: 'ollama' }));
                 return;
