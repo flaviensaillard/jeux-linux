@@ -24,6 +24,7 @@ interface Props {
   onUpdateState: (updater: (prev: UnifiedGameState) => UnifiedGameState) => void;
   onNavigate: (mode: GameMode) => void;
   onSelectStudentForExam: (girlId: string) => void;
+  onOpenChat?: (girlId: string) => void;
 }
 
 type OfficeTab = 'students' | 'rules' | 'upgrades' | 'pta';
@@ -33,6 +34,7 @@ export const AcademyOfficeView: React.FC<Props> = ({
   onUpdateState,
   onNavigate,
   onSelectStudentForExam,
+  onOpenChat,
 }) => {
   const [tab, setTab] = useState<OfficeTab>('students');
 
@@ -303,12 +305,22 @@ export const AcademyOfficeView: React.FC<Props> = ({
                   <div className="text-[11px] text-slate-400">
                     {grad.eligible ? 'Prête pour la Cérémonie !' : `Manque : ${grad.reasons.join(' · ')}`}
                   </div>
-                  <button
-                    onClick={() => onSelectStudentForExam(g.id)}
-                    className="shrink-0 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-400"
-                  >
-                    Examiner
-                  </button>
+                  <div className="flex gap-1.5">
+                    {onOpenChat && (
+                      <button
+                        onClick={() => onOpenChat(g.id)}
+                        className="shrink-0 rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/25"
+                      >
+                        Parler
+                      </button>
+                    )}
+                    <button
+                      onClick={() => onSelectStudentForExam(g.id)}
+                      className="shrink-0 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-400"
+                    >
+                      Examiner
+                    </button>
+                  </div>
                 </div>
               </div>
             );

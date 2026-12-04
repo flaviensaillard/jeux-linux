@@ -4,6 +4,7 @@ import { createInitialGirls } from '../data/girlsDatabase';
 import { computeClubStatsFromAcademy, ensureGirlDefaults } from './statBridge';
 import { processDailyHealthAndLeave } from './healthSystem';
 import { processDailySocialAndLegal } from './socialLegalSystem';
+import { processDailyPromises } from './aiDialogueEngine';
 import type { DayPhase, GameNotification, UnifiedGameState, UnifiedGirl } from '../types/game';
 
 export const SAVE_STORAGE_KEY = 'corrupted_club_unified_saves_v1';
@@ -313,10 +314,15 @@ export function advancePhaseOrDay(state: UnifiedGameState): UnifiedGameState {
   };
 
   const socialOutcome = processDailySocialAndLegal(postHealthState);
-  const finalState = socialOutcome.state;
+  const promisesOutcome = processDailyPromises(socialOutcome.state);
+  const finalState = promisesOutcome.state;
 
   const healthPart = healthOutcome.dailyHealthCost > 0 ? `, Santé/Nurserie -${healthOutcome.dailyHealthCost}$` : '';
-  const extraNotices = [...socialOutcome.notices, ...healthOutcome.notices]
+  const extraNotices = [
+    ...promisesOutcome.notices,
+    ...socialOutcome.notices,
+    ...healthOutcome.notices,
+  ]
     .slice(0, 4)
     .map((msg, i) => ({
       id: `daily-${Date.now()}-${i}`,

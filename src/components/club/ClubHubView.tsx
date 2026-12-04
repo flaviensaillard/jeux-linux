@@ -18,9 +18,10 @@ import type { GameMode, UnifiedGameState } from '../../types/game';
 interface Props {
   state: UnifiedGameState;
   onNavigate: (mode: GameMode) => void;
+  onOpenChat?: (girlId: string) => void;
 }
 
-export const ClubHubView: React.FC<Props> = ({ state, onNavigate }) => {
+export const ClubHubView: React.FC<Props> = ({ state, onNavigate, onOpenChat }) => {
   const clubGirls = state.girls.filter((g) => g.stage === 'club');
   const alumniCount = state.girls.filter((g) => g.stage === 'alumni').length;
   const boothCount = 2 + (state.improvementLevels.new_booths ?? 0);
@@ -222,6 +223,14 @@ export const ClubHubView: React.FC<Props> = ({ state, onNavigate }) => {
                     : `Spé: ${g.club.specialty}`}
                 </div>
               </div>
+              {onOpenChat && (
+                <button
+                  onClick={() => onOpenChat(g.id)}
+                  className="shrink-0 rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1 text-[11px] font-bold text-purple-200 hover:bg-purple-500/25"
+                >
+                  Parler
+                </button>
+              )}
             </div>
           ))}
         </div>

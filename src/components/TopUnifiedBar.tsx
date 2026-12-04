@@ -12,6 +12,7 @@ import {
   HeartPulse,
   Home,
   Layers,
+  MessageCircle,
   Scale,
   ShieldAlert,
   Sparkles,
@@ -170,6 +171,18 @@ export const TopUnifiedBar: React.FC<Props> = ({
           >
             <Scale className="h-3.5 w-3.5" />
             <span>Litiges{socialLegalAlerts > 0 ? ` (${socialLegalAlerts})` : ''}</span>
+          </button>
+
+          <button
+            onClick={() => onNavigate('girl_chat')}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+              mode === 'girl_chat'
+                ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/25'
+                : 'border border-purple-500/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'
+            }`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>Parler</span>
           </button>
 
           <button

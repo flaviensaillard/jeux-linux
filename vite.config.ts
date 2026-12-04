@@ -235,6 +235,114 @@ function localGameBridgePlugin(): Plugin {
           res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Server error' }));
         }
       });
+
+      // 4. Test de connexion Alpaca / Ollama local
+      server.middlewares.use('/api/ai-status', async (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        try {
+          const reqUrl = new URL(req.url || '', 'http://localhost');
+          const baseUrl = (reqUrl.searchParams.get('baseUrl') || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          try {
+            const r = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal });
+            clearTimeout(timer);
+            if (!r.ok) {
+              res.end(JSON.stringify({ online: false, models: [], error: `HTTP ${r.status}` }));
+              return;
+            }
+            const json = (await r.json()) as { models?: Array<{ name?: string }> };
+            const models = (json.models || []).map((m) => m.name).filter(Boolean);
+            res.end(JSON.stringify({ online: true, models }));
+          } catch (err) {
+            clearTimeout(timer);
+            res.end(
+              JSON.stringify({
+                online: false,
+                models: [],
+                error: err instanceof Error ? err.message : 'Connexion impossible',
+              }),
+            );
+          }
+        } catch {
+          res.end(JSON.stringify({ online: false, models: [], error: 'Erreur interne' }));
+        }
+      });
+
+      // 5. Proxy dialogue vers Alpaca / Ollama local (/api/chat puis fallback /v1/chat/completions)
+      server.middlewares.use('/api/ai-dialogue', async (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end(JSON.stringify({ ok: false, error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const body = await readJsonBody(req);
+          const baseUrl = String(body.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+          const model = String(body.model || 'llama3.1:8b');
+          const temperature = Number(body.temperature ?? 0.8);
+          const messages = Array.isArray(body.messages) ? body.messages : [];
+
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 35000);
+
+          try {
+            const ollamaRes = await fetch(`${baseUrl}/api/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                model,
+                messages,
+                stream: false,
+                options: { temperature },
+              }),
+            });
+            clearTimeout(timer);
+            if (ollamaRes.ok) {
+              const data = (await ollamaRes.json()) as { message?: { content?: string } };
+              const reply = data.message?.content?.trim();
+              if (reply) {
+                res.end(JSON.stringify({ ok: true, reply, provider: 'ollama' }));
+                return;
+              }
+            }
+
+            // Fallback OpenAI-compatible (/v1/chat/completions)
+            const oaRes = await fetch(`${baseUrl}/v1/chat/completions`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model, messages, temperature }),
+            });
+            if (oaRes.ok) {
+              const oa = (await oaRes.json()) as {
+                choices?: Array<{ message?: { content?: string } }>;
+              };
+              const reply = oa.choices?.[0]?.message?.content?.trim();
+              if (reply) {
+                res.end(JSON.stringify({ ok: true, reply, provider: 'openai-compat' }));
+                return;
+              }
+            }
+
+            res.statusCode = 502;
+            res.end(JSON.stringify({ ok: false, error: `Réponse invalide d'Alpaca (${ollamaRes.status})` }));
+          } catch (err) {
+            clearTimeout(timer);
+            res.statusCode = 503;
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err instanceof Error ? err.message : 'Alpaca non joignable',
+              }),
+            );
+          }
+        } catch (err) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Bad request' }));
+        }
+      });
     },
   };
 }

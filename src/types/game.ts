@@ -17,6 +17,7 @@ export type GameMode =
   | 'club_assistant'
   | 'health_clinic'
   | 'social_legal'
+  | 'girl_chat'
   | 'studio_packs'
   | 'gallery_settings';
 

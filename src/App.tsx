@@ -17,6 +17,7 @@ import { CheatConsoleModal } from './components/tools/CheatConsoleModal';
 import { HealthClinicView } from './components/tools/HealthClinicView';
 import { BirthChoiceModal } from './components/tools/BirthChoiceModal';
 import { SocialLegalView } from './components/tools/SocialLegalView';
+import { GirlChatView } from './components/tools/GirlChatView';
 import {
   advancePhaseOrDay,
   createInitialGameState,
@@ -48,6 +49,7 @@ export function App() {
   const [state, setState] = useState<UnifiedGameState>(loadInitialState);
   const [mode, setMode] = useState<GameMode>('menu');
   const [selectedExamGirlId, setSelectedExamGirlId] = useState<string | null>(null);
+  const [selectedChatGirlId, setSelectedChatGirlId] = useState<string | null>(null);
   const [cheatOpen, setCheatOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -116,6 +118,11 @@ export function App() {
     setMode('academy_exam');
   };
 
+  const handleOpenChat = (girlId: string) => {
+    setSelectedChatGirlId(girlId);
+    setMode('girl_chat');
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {mode !== 'menu' && (
@@ -167,6 +174,7 @@ export function App() {
           onUpdateState={setState}
           onNavigate={setMode}
           onSelectStudentForExam={handleSelectStudentForExam}
+          onOpenChat={handleOpenChat}
         />
       )}
 
@@ -184,7 +192,7 @@ export function App() {
         <GraduationView state={state} onUpdateState={setState} onNavigate={setMode} />
       )}
 
-      {mode === 'club_hub' && <ClubHubView state={state} onNavigate={setMode} />}
+      {mode === 'club_hub' && <ClubHubView state={state} onNavigate={setMode} onOpenChat={handleOpenChat} />}
 
       {mode === 'club_booths' && (
         <BoothGameView state={state} onUpdateState={setState} onNavigate={setMode} />
@@ -244,6 +252,15 @@ export function App() {
 
       {mode === 'social_legal' && (
         <SocialLegalView state={state} onUpdateState={setState} />
+      )}
+
+      {mode === 'girl_chat' && (
+        <GirlChatView
+          state={state}
+          initialGirlId={selectedChatGirlId}
+          onUpdateState={setState}
+          onNavigate={setMode}
+        />
       )}
 
       {mode === 'studio_packs' && (
