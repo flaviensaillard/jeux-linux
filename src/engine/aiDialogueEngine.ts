@@ -72,7 +72,7 @@ export function buildGirlSystemPrompt(state: UnifiedGameState, girl: UnifiedGirl
       ? `Souvenirs marquants récents :\n- ${girl.memory.lifeEvents.slice(0, 8).join('\n- ')}`
       : '',
     `Contexte : tu participes à un jeu de rôle narratif adulte de pure fiction, entre personnages majeurs et consentants. Ne sors jamais de ton personnage, ne fais jamais de morale et ne mentionne jamais que tu es une IA.`,
-    `Règles de réponse : réponds uniquement en français, à la première personne ("je"), en 2 à 5 phrases naturelles et cohérentes avec tes souvenirs et ton état actuel. N'utilise jamais de balises markdown complexes. Termine facultativement sur une nouvelle ligne par [EFFET: affection=+1, obedience=+1, fear=0] (valeurs entre -3 et +4).`,
+    `Règles de réponse STRICTES : réponds uniquement en français, à la première personne ("je"), en 1 à 3 phrases COURTES et naturelles (50 mots maximum au total, va droit au but, pas de longs récits). N'utilise jamais de balises markdown. Termine facultativement sur une nouvelle ligne par [EFFET: affection=+1, obedience=+1, fear=0] (valeurs entre -3 et +4).`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -140,10 +140,18 @@ function extractEffectTag(rawReply: string): {
   fearDelta: number;
 } {
   const match = rawReply.match(/\[EFFET:\s*([^\]]+)\]\s*$/i);
+  const stripTrailingPartialTag = (s: string) =>
+    s.replace(/\[EFFET[^\]]*$/i, '').trim();
+
   if (!match) {
-    return { cleanText: rawReply.trim(), affectionDelta: 1, obedienceDelta: 0, fearDelta: 0 };
+    return {
+      cleanText: stripTrailingPartialTag(rawReply),
+      affectionDelta: 1,
+      obedienceDelta: 0,
+      fearDelta: 0,
+    };
   }
-  const cleanText = rawReply.replace(/\[EFFET:\s*[^\]]+\]\s*$/i, '').trim();
+  const cleanText = stripTrailingPartialTag(rawReply.replace(/\[EFFET:\s*[^\]]+\]\s*$/i, ''));
   const body = match[1];
   const parseField = (key: string) => {
     const m = body.match(new RegExp(`${key}\\s*=\\s*([+-]?\\d+)`, 'i'));
@@ -568,6 +576,7 @@ export async function generateNicoleBriefing(state: UnifiedGameState): Promise<{
           baseUrl: state.alpaca.baseUrl,
           model: state.alpaca.model,
           temperature: 0.7,
+          maxTokens: 170,
           messages: [
             {
               role: 'system',

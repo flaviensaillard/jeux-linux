@@ -282,6 +282,7 @@ function localGameBridgePlugin(): Plugin {
           const baseUrl = String(body.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
           const model = String(body.model || 'llama3.1:8b');
           const temperature = Number(body.temperature ?? 0.8);
+          const maxTokens = Math.min(300, Math.max(60, Number(body.maxTokens ?? 115)));
           const messages = Array.isArray(body.messages) ? body.messages : [];
 
           const controller = new AbortController();
@@ -296,7 +297,7 @@ function localGameBridgePlugin(): Plugin {
               options: {
                 temperature,
                 num_ctx: 2048,
-                num_predict: 220,
+                num_predict: maxTokens,
               },
             };
 
