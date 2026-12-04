@@ -13,6 +13,8 @@ ln -sfn "$ROOT_DIR/public/assets/club" "$RENPY_GAME/game/images/club"
 RENPY_ENGINE_DIR=""
 for candidate in \
   "${RENPY_HOME:-}" \
+  "$HOME/Games/CorruptedSchool" \
+  "/mnt/data/home-anonym/Games/CorruptedSchool" \
   "/mnt/data/home-anonym/Téléchargements/CorruptedSchool" \
   "$HOME/Téléchargements/CorruptedSchool" \
   "$HOME/Downloads/CorruptedSchool" \
@@ -37,10 +39,15 @@ if [ -n "$RENPY_ENGINE_DIR" ]; then
     "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
     rc=$?
     set -e
-    if [ "$rc" -ne 0 ] && [ -z "${RENPY_RENDERER:-}" ]; then
-      echo "⚠ Retour en mode compatible (gles2)..."
-      RENPY_RENDERER=gles2 "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@" || \
-      RENPY_RENDERER=sw "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
+    if [ "$rc" -ne 0 ]; then
+      echo "⚠ Erreur OpenGL/GLX détectée — bascule en mode compatible (Mesa software / safe-mode)..."
+      set +e
+      LIBGL_ALWAYS_SOFTWARE=1 "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" "$@"
+      rc2=$?
+      set -e
+      if [ "$rc2" -ne 0 ]; then
+        "$PY_BIN" "$RENPY_GAME/run_unified.py" "$RENPY_GAME" --safe-mode "$@"
+      fi
     fi
     exit 0
   fi
@@ -53,5 +60,5 @@ fi
 
 echo "❌ Aucun runtime Ren'Py trouvé."
 echo "Indique le chemin de ton dossier CorruptedSchool ou Ren'Py SDK :"
-echo "  RENPY_HOME=/home/anonym/Téléchargements/CorruptedSchool ./lancer-renpy.sh"
+echo "  RENPY_HOME=/home/anonym/Games/CorruptedSchool ./lancer-renpy.sh"
 exit 1
