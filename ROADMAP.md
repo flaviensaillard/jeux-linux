@@ -20,14 +20,22 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
 ## 1. Narratif, Événements & Dialogues IA (Alpaca / Ollama sur Linux Mint)
 
 ### Propositions retenues
+- **Chat libre 1-to-1 à tout moment** : pouvoir ouvrir une fenêtre de discussion directe avec n'importe quelle fille (Académie, Rue, Diplômée, Club, Mère) quand le joueur le souhaite, selon le lieu et la phase de la journée.
+- **Mémoire persistante de partie (à 2 niveaux)** :
+  - *Mémoire conversationnelle* : historique des échanges sauvegardé avec la partie (`chatHistory` par fille dans la sauvegarde JSON).
+  - *Mémoire événementielle & Résumé compressé* : journal automatique des moments marquants (*recrutement, examens, règles votées, diplôme, 1re cabine, contraception, grossesse/bébé, MST, conflits, plaintes*) + résumé périodique généré localement pour que la fille garde une cohérence parfaite même après 50+ jours sans saturer le contexte d'Alpaca.
 - **Scènes dialoguées à choix multiples** aux moments clés (rencontre dans la rue, examen spécial, diplôme, première soirée au Club) influençant `affection`, `fear`, `obedience` et `corruption`.
 - **Événements aléatoires de fin de phase/jour** (inspection PTA si `ptaSuspicion > 60`, rumeurs entre élèves, descentes de police, soirées à thème VIP).
 - **Arcs narratifs personnels** suivant le cycle `street → academy → alumni → club`.
-- **Génération dynamique de dialogues par IA locale (Alpaca sur Linux Mint)** :
-  - Connexion via un proxy backend Vite (`/api/ai-dialogue`) vers le serveur local d'**Alpaca / Ollama** (`http://127.0.0.1:11434` par défaut, configurable dans les paramètres) afin d'éviter tout blocage CORS dans le navigateur.
-  - Injection automatique du contexte réel du jeu dans le prompt système : identité et traits physiques de la fille, stade (`street`, `academy`, `club`, `mother`), humeur/énergie, état de santé (grossesse, fatigue, conflits actifs), historique récent et choix de tonalité (autoritaire, complice, séducteur, professionnel).
-  - **Mode hybride fiable** : si Alpaca n'est pas lancé ou répond trop lentement, bascule transparente sur un moteur de dialogues scénarisés hors-ligne (fallback instantané) + bouton *Régénérer* et cache par scène pour éviter les répétitions.
-  - **Sécurité & confidentialité** : 100 % local sur la machine Linux Mint de l'utilisateur, aucune fuite de données externes.
+- **Connexion technique Alpaca (Linux Mint)** :
+  - Proxy backend Vite (`/api/ai-dialogue`) vers l'API locale d'**Alpaca / Ollama** (`http://127.0.0.1:11434` par défaut, modèle et URL configurables dans les paramètres).
+  - Profil psychologique & linguistique éditable dans la fiche de chaque fille (`personalityPrompt`, `speakingStyle`, `relationshipToPlayer`, `secrets`).
+  - **Mode hybride fiable** : si Alpaca n'est pas lancé, bascule transparente sur un moteur de dialogues scénarisés hors-ligne + bouton *Régénérer*.
+- **Pistes avancées ("Aller encore plus loin")** :
+  - **Impacts réels & Système de Promesses** : les discussions libres influencent les jauges (`affection`, `fear`, `obedience`, `corruption`, moral) et permettent au joueur de faire des **promesses** (augmentation, congé, réconciliation, cadeau) suivies par un compteur : tenir une promesse donne un gros bonus, la briser provoque reproches et perte de confiance dans les dialogues suivants !
+  - **Médiation de conflits en direct** : convoquer deux filles rivales ensemble dans le bureau et mener une discussion à 3 animée par Alpaca pour calmer (ou attiser) le conflit.
+  - **Briefing intelligent de Nicole** : demander à l'assistante un rapport quotidien personnalisé généré par Alpaca (résumé des urgences, conflits, grossesses, risques PTA/juridiques, suggestions de planning).
+  - **Option Audio / TTS local (plus tard)** : possibilité de lire les répliques via un moteur TTS local sur Linux Mint (ex. Piper TTS).
 
 ---
 
@@ -53,11 +61,11 @@ Ce document consigne l'ensemble des évolutions validées pour le projet unifié
   - À J10, la fille accouche et passe en **congé post-accouchement obligatoire de quelques jours** (2 à 3 jours de récupération).
   - À son retour au travail, elle acquiert le statut/attribut **`LACTATION`** (temporaire, ex. pendant 10 à 15 jours, ou prolongeable) : certains clients adorent ce fétichisme et offrent d'importants bonus de satisfaction et de pourboires.
   - *Gestion des médias* : en l'absence de vidéos dédiées à la lactation, le lecteur utilise proprement les **autres vidéos existantes de la fille en fallback** (ou un indicateur contextuel dans la scène).
-- **Devenir des bébés (mécanique à trancher et implémenter)** :
-  - *Option A — Nurserie / Crèche privée* (amélioration du Club ou annexe discrète) : garde les enfants sur place contre un petit coût journalier par bébé, augmente l'`affection` de la mère et prolonge l'état `LACTATION`.
-  - *Option B — Prise en charge familiale (Mères de Corrupted Academy)* : confier le bébé aux mères/familles de l'Académie (`Cherie Deville`, `Phoenix Marie`, etc.) pour réduire les coûts, moyennant une hausse modérée de `ptaSuspicion` ou un devoir de discrétion.
-  - *Option C — Adoption discrète / Placement VIP* : via l'Infirmerie ou le *Power Broker*, placement sécurisé contre une compensation ou faveur, sans charge journalière ensuite.
-  - *Option D — Suivi de lignée & historique* : chaque fille conserve son compteur `childrenCount` et un journal des naissances (père/client ou joueur), pouvant inspirer de futurs événements narratifs ou bonus de fidélité.
+- **Devenir des bébés (toutes les options retenues — choix du joueur à chaque naissance)** :
+  - *Option A — Nurserie / Crèche privée du Club* (amélioration déblocable) : garde l'enfant sur place contre un forfait journalier, augmente l'`affection` de la mère et prolonge la phase `LACTATION`.
+  - *Option B — Prise en charge familiale (Mères de Corrupted Academy)* : confier le bébé aux mères de l'Académie (`Cherie Deville`, `Phoenix Marie`, etc.) à moindre coût, renforce les liens familiaux avec un léger enjeu de discrétion (`ptaSuspicion`).
+  - *Option C — Adoption discrète / Placement VIP* : via l'Infirmerie ou le *Power Broker*, placement définitif sans coût journalier (impact moral modéré selon `affection` / `corruption`, fin plus rapide de la lactation).
+  - *Option D — Suivi de lignée & historique* : compteur `childrenCount` et journal des naissances (père/client ou joueur, choix de garde) conservés sur la fiche de la fille et intégrés à la mémoire IA d'Alpaca (avec possibilité future de mode lignée / New Game+).
 
 ### 2.3 Gestion des MST & Tests de Dépistage
 - **Catalogue d'infections réalistes en jeu** (bénignes/curables rapidement vs nécessitant arrêt temporaire et traitement) :
