@@ -4,8 +4,8 @@ import {
   CalendarClock,
   Flame,
   Gavel,
-  HeartHandshake,
   HeartPulse,
+  MessageCircle,
   Scale,
   Shield,
   Shirt,
@@ -13,6 +13,7 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
+import { getPortraitForOpenness } from '../../engine/statBridge';
 import type { GameMode, UnifiedGameState } from '../../types/game';
 
 interface Props {
@@ -29,210 +30,214 @@ export const ClubHubView: React.FC<Props> = ({ state, onNavigate, onOpenChat }) 
   const tiles: {
     mode: GameMode;
     title: string;
-    subtitle: string;
     badge?: string;
     icon: React.FC<{ className?: string }>;
-    accent: string;
-    bg?: string;
+    bg: string;
+    highlight?: boolean;
   }[] = [
     {
       mode: 'club_booths',
-      title: 'Cabines en Direct (Booth Game)',
-      subtitle: `Gère tes ${boothCount} cabines en temps réel, glisse-dépose tes filles, sers les clients et choisis les finishers.`,
-      badge: 'Temps Réel',
+      title: `Salle des Cabines (${boothCount})`,
+      badge: 'Jouer',
       icon: Flame,
-      accent: 'border-rose-500/50 bg-gradient-to-br from-rose-500/20 to-fuchsia-600/15',
       bg: '/assets/club/bg/booth_area.webp',
+      highlight: true,
     },
     {
       mode: 'club_recruitment',
-      title: 'Recrutement & Vivier Diplômées',
-      subtitle:
-        'Recrute les diplômées de Corrupted Academy (-50% à -100%), les filles du Club, le mode Mystère ou la Loterie.',
-      badge: alumniCount > 0 ? `${alumniCount} Diplômée(s)` : `${clubGirls.length} actives`,
+      title: 'Recrutement & Diplômées',
+      badge: alumniCount > 0 ? `${alumniCount} Alumni` : `${clubGirls.length} actives`,
       icon: UserPlus,
-      accent: 'border-amber-500/40 bg-amber-500/10',
+      bg: '/assets/club/bg/powerbroker.webp',
     },
     {
       mode: 'club_planning',
-      title: 'Planning & Back Office',
-      subtitle:
-        'Organise les rotations Matin / Soir / Nuit et affecte les 6 postes clés (Pub, Moral, Comptabilité…).',
+      title: 'Planning & Back-Office',
       icon: CalendarClock,
-      accent: 'border-sky-500/40 bg-sky-500/10',
       bg: '/assets/club/bg/back_office.webp',
     },
     {
+      mode: 'club_assistant',
+      title: 'Bureau de Nicole',
+      badge: `${state.assistantPoints} AP`,
+      icon: Briefcase,
+      bg: '/assets/club/bg/office.webp',
+    },
+    {
       mode: 'club_policies',
-      title: 'Politiques du Club (26)',
-      subtitle: `Débloque de nouvelles prestations et finitions (${state.unlockedPolicyIds.length}/26 actives).`,
+      title: `Politiques (${state.unlockedPolicyIds.length}/26)`,
       icon: Gavel,
-      accent: 'border-purple-500/40 bg-purple-500/10',
+      bg: '/assets/club/bg/main_club.webp',
     },
     {
       mode: 'club_improvements',
-      title: 'Travaux & Améliorations',
-      subtitle: 'Construis jusqu’à 6 cabines, améliore Bar, Sécurité, Salon, Loges et Secrétariat.',
+      title: 'Travaux & Cabines',
       icon: Wrench,
-      accent: 'border-emerald-500/40 bg-emerald-500/10',
+      bg: '/assets/club/bg/booth_area.webp',
     },
     {
       mode: 'club_crime',
-      title: 'Crime Services, Broker & Investissements',
-      subtitle:
-        'Automatismes en cabine, Loterie, Bouclier PTA pour l’Académie et placements quotidiens.',
-      badge: 'Synergie PTA',
+      title: 'Réseau Crime & Broker',
       icon: Shield,
-      accent: 'border-red-500/40 bg-red-500/10',
       bg: '/assets/club/bg/crime_office.webp',
     },
     {
       mode: 'club_wardrobe',
-      title: 'Garde-robe & Costumes',
-      subtitle: `Achète et équipe des tenues à bonus (+Gains, +Réputation, -Fatigue) — ${state.ownedCostumeIds.length} possédée(s).`,
+      title: `Garde-Robe (${state.ownedCostumeIds.length})`,
       icon: Shirt,
-      accent: 'border-pink-500/40 bg-pink-500/10',
-    },
-    {
-      mode: 'club_assistant',
-      title: 'Bureau de Nicole (Assistante & Dates)',
-      subtitle: `Missions (${state.missions.filter((m) => !m.completed).length} en cours), Boutique PA et Rendez-vous (Match-3 & Esquive).`,
-      badge: `${state.assistantPoints} PA`,
-      icon: Briefcase,
-      accent: 'border-fuchsia-500/40 bg-fuchsia-500/10',
-      bg: '/assets/club/bg/office.webp',
+      bg: '/assets/club/bg/back_office.webp',
     },
     {
       mode: 'health_clinic',
-      title: 'Infirmerie, Grossesses & Congés',
-      subtitle:
-        'Contraception, grossesses (10j), lactation, choix pour les bébés, dépistage MST et congés.',
-      badge: 'Santé',
+      title: 'Infirmerie & Grossesses',
       icon: HeartPulse,
-      accent: 'border-emerald-500/40 bg-emerald-500/10',
+      bg: '/assets/club/bg/office.webp',
     },
     {
       mode: 'social_legal',
-      title: 'Conflits & Litiges Juridiques',
-      subtitle:
-        'Médiation des rivalités entre filles, gestion des plaintes clients et défense contre les poursuites.',
-      badge: `${state.legalRisk ?? 0}% risque`,
+      title: 'Conflits & Procès',
+      badge: (state.legalRisk ?? 0) > 0 ? `Risque ${state.legalRisk}%` : undefined,
       icon: Scale,
-      accent: 'border-orange-500/40 bg-orange-500/10',
+      bg: '/assets/club/bg/crime_office.webp',
     },
   ];
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-5 p-4">
-      {/* Banner Main Club */}
-      <div className="relative overflow-hidden rounded-2xl border border-rose-500/30 bg-slate-900">
-        <div
-          className="h-44 w-full bg-cover bg-center opacity-50"
-          style={{ backgroundImage: "url('/assets/club/bg/main_club.webp')" }}
+    <div className="relative min-h-[calc(100vh-49px)] w-full overflow-hidden bg-black">
+      {/* Décor Main Club en plein écran */}
+      <div
+        className="fixed inset-0 top-12 bg-cover bg-center"
+        style={{ backgroundImage: "url('/assets/club/bg/main_club.webp')" }}
+      />
+      <div className="fixed inset-0 top-12 bg-gradient-to-r from-black/85 via-black/55 to-black/35" />
+
+      {/* Nicole Aniston en grand à droite */}
+      <div className="pointer-events-none fixed bottom-0 right-4 top-14 z-0 hidden xl:flex items-end">
+        <img
+          src="/assets/club/girls/nicole_aniston/portrait.webp"
+          alt="Nicole Aniston"
+          className="h-[84vh] object-contain object-bottom drop-shadow-[0_10px_35px_rgba(0,0,0,0.95)]"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/75 to-transparent" />
-        <div className="absolute inset-0 flex flex-wrap items-center justify-between gap-4 px-6">
-          <div className="max-w-xl">
-            <img src="/assets/club/ui/logo.webp" alt="Venus's Club" className="h-12 object-contain mb-2" />
-            <p className="text-xs text-slate-200">
-              {clubGirls.length} fille(s) dans votre équipe · {boothCount} cabines actives ·{' '}
-              {state.unlockedPolicyIds.length}/26 politiques ·{' '}
-              {state.subscribedCrimeServiceIds.length} services spéciaux actifs.
-            </p>
+      </div>
+
+      <div className="relative z-10 mx-auto max-w-[1600px] space-y-5 p-4 md:p-6 xl:pr-80">
+        {/* En-tête Club avec Logo & Accès Cabines */}
+        <div className="game-glass flex flex-wrap items-center justify-between gap-4 rounded-2xl px-6 py-4">
+          <div className="flex items-center gap-4">
+            <img
+              src="/assets/club/ui/logo.webp"
+              alt="Venus's Club"
+              className="h-14 object-contain drop-shadow-[0_0_20px_rgba(244,63,94,0.6)]"
+            />
+            <div>
+              <div className="text-xs font-bold uppercase tracking-widest text-rose-300">
+                Hall Principal · {state.clubName}
+              </div>
+              <div className="text-sm text-slate-200">
+                {clubGirls.length} hôtesses · {boothCount} cabines ·{' '}
+                {state.unlockedPolicyIds.length}/26 politiques · Réputation {state.reputation}
+              </div>
+            </div>
           </div>
+
           <button
             onClick={() => onNavigate('club_booths')}
-            className="animate-pulse-glow flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 px-5 py-3 text-sm font-extrabold text-white"
+            className="animate-pulse-glow flex items-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-fuchsia-600 px-6 py-3 text-sm font-black text-white shadow-xl transition hover:scale-[1.02]"
           >
             <Flame className="h-5 w-5" />
-            Ouvrir les Cabines maintenant
+            Lancer les Cabines
           </button>
         </div>
-      </div>
 
-      {/* Grille des ailes du Club */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {tiles.map((tile) => {
-          const Icon = tile.icon;
-          return (
-            <button
-              key={tile.mode}
-              onClick={() => onNavigate(tile.mode)}
-              className={`group relative overflow-hidden rounded-2xl border p-5 text-left transition hover:scale-[1.01] ${tile.accent}`}
-            >
-              {tile.bg && (
-                <div
-                  className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-15 group-hover:opacity-25 transition"
-                  style={{ backgroundImage: `url('${tile.bg}')` }}
+        {/* Salles du Club sous forme de vignettes visuelles cliquables */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {tiles.map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <button
+                key={tile.mode}
+                onClick={() => onNavigate(tile.mode)}
+                className={`group relative h-36 overflow-hidden rounded-2xl border text-left transition duration-200 hover:-translate-y-0.5 ${
+                  tile.highlight
+                    ? 'border-rose-400 shadow-lg shadow-rose-500/25'
+                    : 'border-white/15 hover:border-rose-300/60'
+                }`}
+              >
+                <img
+                  src={tile.bg}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover opacity-55 transition duration-300 group-hover:scale-105 group-hover:opacity-75"
                 />
-              )}
-              <div className="relative space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="rounded-xl bg-slate-950/70 p-2.5 text-white">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  {tile.badge && (
-                    <span className="rounded-full bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-rose-300">
-                      {tile.badge}
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-base font-bold text-white">{tile.title}</h3>
-                <p className="text-xs leading-relaxed text-slate-300">{tile.subtitle}</p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/25" />
 
-      {/* Résumé rapide du roster Club */}
-      <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-rose-400" />
-            Équipe active du Venus’s Club ({clubGirls.length})
-          </h3>
-          <button
-            onClick={() => onNavigate('club_recruitment')}
-            className="text-xs font-semibold text-rose-300 hover:underline flex items-center gap-1"
-          >
-            <HeartHandshake className="h-3.5 w-3.5" />
-            Recruter plus de filles
-          </button>
+                <div className="relative flex h-full flex-col justify-between p-3.5">
+                  <div className="flex items-center justify-between">
+                    <div className="rounded-lg bg-black/70 p-1.5 text-rose-300 border border-white/10">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    {tile.badge && (
+                      <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white shadow">
+                        {tile.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm font-black text-white game-text-shadow leading-tight">
+                    {tile.title}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {clubGirls.map((g) => (
-            <div
-              key={g.id}
-              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-2.5"
+        {/* Équipe active du Club (portraits compacts) */}
+        <div className="game-glass rounded-2xl p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-300">
+              <Sparkles className="h-4 w-4" />
+              Hôtesses du Club ({clubGirls.length})
+            </h3>
+            <button
+              onClick={() => onNavigate('club_recruitment')}
+              className="text-xs font-bold text-amber-300 hover:underline"
             >
-              <img
-                src={g.portraits.portrait || g.portraits.clothed}
-                alt={g.fullName}
-                className="h-14 w-12 rounded-lg object-cover object-top"
-              />
-              <div className="min-w-0 flex-1 text-xs">
-                <div className="truncate font-bold text-white">{g.fullName}</div>
-                <div className="text-[11px] text-slate-400">
-                  Ouv. {g.club.openness}% · Énergie {g.club.energy}%
+              + Recruter
+            </button>
+          </div>
+
+          <div className="flex gap-3 overflow-x-auto pb-1">
+            {clubGirls.map((g) => (
+              <div
+                key={g.id}
+                className="flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border border-white/15 bg-black/65"
+              >
+                <div className="relative h-32 w-full">
+                  <img
+                    src={getPortraitForOpenness(g, 'club')}
+                    alt={g.fullName}
+                    className="h-full w-full object-cover object-top"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent" />
+                  <div className="absolute bottom-1.5 left-2 right-2">
+                    <div className="truncate text-xs font-black text-white game-text-shadow">
+                      {g.fullName}
+                    </div>
+                    <div className="text-[10px] text-emerald-300">
+                      Én. {g.club.energy}% · Ouv {g.club.openness}%
+                    </div>
+                  </div>
                 </div>
-                <div className="text-[10px] text-amber-300">
-                  {g.backOfficeRole !== 'none'
-                    ? `BackOffice: ${g.backOfficeRole}`
-                    : `Spé: ${g.club.specialty}`}
-                </div>
+                {onOpenChat && (
+                  <button
+                    onClick={() => onOpenChat(g.id)}
+                    className="flex items-center justify-center gap-1 border-t border-white/10 bg-purple-500/20 py-1.5 text-[11px] font-bold text-purple-200 hover:bg-purple-500/35"
+                  >
+                    <MessageCircle className="h-3 w-3" /> Parler
+                  </button>
+                )}
               </div>
-              {onOpenChat && (
-                <button
-                  onClick={() => onOpenChat(g.id)}
-                  className="shrink-0 rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1 text-[11px] font-bold text-purple-200 hover:bg-purple-500/25"
-                >
-                  Parler
-                </button>
-              )}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     </div>

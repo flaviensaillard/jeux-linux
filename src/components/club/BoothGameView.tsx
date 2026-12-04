@@ -483,9 +483,17 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
   const zoomedVideoUrl = zoomedVideoItem?.url ?? null;
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4 p-4">
+    <div className="relative min-h-[calc(100vh-49px)] w-full overflow-hidden bg-black">
+      {/* Décor Salle des Cabines en plein écran */}
+      <div
+        className="fixed inset-0 top-12 bg-cover bg-center"
+        style={{ backgroundImage: "url('/assets/club/bg/booth_area.webp')" }}
+      />
+      <div className="fixed inset-0 top-12 bg-black/65" />
+
+      <div className="relative z-10 mx-auto max-w-[1650px] space-y-4 p-4">
       {/* Header Booth Game */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-slate-900/95 px-4 py-3">
+      <div className="game-glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-rose-500/20 p-2 text-rose-400">
             <Flame className="h-5 w-5" />
@@ -529,7 +537,7 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Roster des filles disponibles à glisser-déposer */}
-        <div className="lg:col-span-4 space-y-2.5 rounded-2xl border border-white/10 bg-slate-900/90 p-3.5">
+        <div className="game-glass lg:col-span-4 space-y-2.5 rounded-2xl p-3.5">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-rose-300">
               Filles disponibles (Glisser ou Cliquer)
@@ -638,14 +646,20 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
                     setDraggedGirlId(null);
                   }
                 }}
-                className={`relative overflow-hidden rounded-2xl border p-4 transition ${
+                className={`relative overflow-hidden rounded-2xl border p-4 backdrop-blur-md transition ${
                   booth.awaitingFinisher
-                    ? 'border-amber-400 bg-slate-900 shadow-lg shadow-amber-500/15'
+                    ? 'border-amber-400 bg-black/80 shadow-lg shadow-amber-500/20'
                     : booth.helpRequested
-                      ? 'border-rose-500 bg-slate-900 shadow-lg shadow-rose-500/20'
-                      : 'border-white/10 bg-slate-900/90'
+                      ? 'border-rose-500 bg-black/80 shadow-lg shadow-rose-500/25'
+                      : 'border-white/15 bg-black/75'
                 }`}
               >
+                <img
+                  src={booth.boothNumber % 2 === 1 ? '/assets/club/ui/booth_01.webp' : '/assets/club/ui/booth_02.webp'}
+                  alt=""
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+                />
+                <div className="relative z-10">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
                     Cabine #{booth.boothNumber}
@@ -807,10 +821,12 @@ export const BoothGameView: React.FC<Props> = ({ state, onUpdateState, onNavigat
                     )}
                   </div>
                 )}
+                </div>
               </div>
             );
           })}
         </div>
+      </div>
       </div>
 
       {/* Modal Zoom Cabine (supporte les vidéos locales Linux Mint si configurées) */}

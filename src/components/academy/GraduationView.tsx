@@ -80,7 +80,13 @@ export const GraduationView: React.FC<Props> = ({ state, onUpdateState, onNaviga
   };
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-6 p-4">
+    <div className="relative min-h-[calc(100vh-49px)] w-full overflow-hidden bg-black">
+      <div
+        className="fixed inset-0 top-12 bg-cover bg-center"
+        style={{ backgroundImage: "url('/assets/academy/bg/graduation.webp')" }}
+      />
+      <div className="fixed inset-0 top-12 bg-black/70" />
+      <div className="relative z-10 mx-auto max-w-[1600px] space-y-6 p-4">
       {/* Banner Cérémonie */}
       <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-slate-900">
         <div
@@ -224,6 +230,7 @@ export const GraduationView: React.FC<Props> = ({ state, onUpdateState, onNaviga
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

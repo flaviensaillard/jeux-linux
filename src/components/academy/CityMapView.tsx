@@ -3,11 +3,10 @@ import {
   Building2,
   Camera,
   GraduationCap,
-  MapPin,
   MessageCircleHeart,
-  Search,
   Sparkles,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { CITY_LOCATIONS } from '../../data/academyCatalog';
 import {
@@ -25,40 +24,51 @@ interface Props {
   onSelectStudentForExam: (girlId: string) => void;
 }
 
+// Coordonnées fidèles au fichier d'origine screen_map_navigation.rpy (carte 3840x2160)
+const MAP_COORDS: Record<string, { left: string; top: string; width: string }> = {
+  academy: { left: '28.5%', top: '0%', width: '8.4%' },
+  park: { left: '14.9%', top: '0%', width: '12.5%' },
+  beach: { left: '4.0%', top: '20.4%', width: '21.3%' },
+  bar: { left: '35.7%', top: '18.7%', width: '4.4%' },
+  mall: { left: '39.8%', top: '27.3%', width: '10.5%' },
+  pier: { left: '23.7%', top: '27.4%', width: '13.2%' },
+  shoot_studio: { left: '35.1%', top: '41.2%', width: '4.0%' },
+};
+
 export const CityMapView: React.FC<Props> = ({
   state,
   onUpdateState,
   onNavigate,
   onSelectStudentForExam,
 }) => {
-  const [selectedLocId, setSelectedLocId] = useState<string>('park');
+  const [selectedLocId, setSelectedLocId] = useState<string | null>(null);
   const [encounter, setEncounter] = useState<StreetEncounter | null>(null);
+  const [hoveredName, setHoveredName] = useState<string>('');
   const [statusLog, setStatusLog] = useState<string>(
-    'Clique sur un lieu de la carte pour patrouiller dans la rue, repérer des recrues ou accéder aux installations.',
+    'Clique directement sur un bâtiment de la ville pour explorer, recruter ou entrer au Club.',
   );
 
   const selectedLoc = CITY_LOCATIONS.find((l) => l.id === selectedLocId) ?? CITY_LOCATIONS[0];
+  const academyGirls = state.girls.filter((g) => g.stage === 'academy');
 
   const handleExploreLocation = (locId: string) => {
     setSelectedLocId(locId);
     const loc = CITY_LOCATIONS.find((l) => l.id === locId) ?? CITY_LOCATIONS[0];
     setEncounter(null);
 
-    if (locId === 'academy') {
-      setStatusLog("Tu es devant Corrupted Academy. Tu peux entrer dans ton bureau ou chercher une élève dans la cour.");
+    if (locId === 'academy' || locId === 'shoot_studio') {
       return;
     }
 
-    // Cherche d'abord s'il existe déjà une fille 'street' ou génère une rencontre de rue
     const existingStreet = state.girls.filter((g) => g.stage === 'street');
-    if (existingStreet.length > 0 && Math.random() < 0.35) {
+    if (existingStreet.length > 0 && Math.random() < 0.38) {
       const pick = existingStreet[Math.floor(Math.random() * existingStreet.length)];
       setEncounter({
         girl: pick,
         locationId: loc.id,
         locationName: loc.name,
         dialogueStep: 0,
-        rapport: 25,
+        rapport: 28,
       });
       setStatusLog(`Tu croises ${pick.fullName} près de ${loc.name} !`);
       return;
@@ -71,11 +81,12 @@ export const CityMapView: React.FC<Props> = ({
         locationId: loc.id,
         locationName: loc.name,
         dialogueStep: 0,
-        rapport: 20,
+        rapport: 22,
       });
       setStatusLog(`Nouvelle rencontre dans la rue à ${loc.name} : ${generated.fullName} !`);
     } else {
-      setStatusLog(`Rien de particulier à ${loc.name} pour le moment. Essaie un autre quartier ou recommence.`);
+      setSelectedLocId(null);
+      setStatusLog(`Personne de nouveau à ${loc.name} pour l’instant. Essaie un autre quartier !`);
     }
   };
 
@@ -104,10 +115,10 @@ export const CityMapView: React.FC<Props> = ({
     });
     setStatusLog(
       tone === 'friendly'
-        ? `${g.firstName} apprécie ton approche bienveillante (+Affection, +Rapport).`
+        ? `« Tu as l'air vraiment sympa… Raconte-moi comment ça se passe à ton école ! »`
         : tone === 'bold'
-          ? `${g.firstName} réagit à ton assurance (+Corruption, +Ouverture future).`
-          : `${g.firstName} est très intéressée par l'académie et tes contacts (+Motivation).`,
+          ? `« Tu ne perds pas de temps dis donc… Ça me plaît bien, continue. »`
+          : `« Une bourse d'études et des soirées VIP ? Montre-moi ça de plus près ! »`,
     );
   };
 
@@ -147,6 +158,7 @@ export const CityMapView: React.FC<Props> = ({
     });
     setStatusLog(`${enrolled.fullName} est maintenant élève à Corrupted Academy !`);
     setEncounter(null);
+    setSelectedLocId(null);
   };
 
   const handleRecruitClubDirect = () => {
@@ -155,7 +167,7 @@ export const CityMapView: React.FC<Props> = ({
     const cost = computeClubRecruitmentCost(g);
     if (state.money < cost.money || state.reputation < cost.reputation) {
       setStatusLog(
-        `Pas assez de ressources pour un recrutement direct (${cost.money}$ et Rep ${cost.reputation} requis). Passe par l'Académie pour obtenir un rabais Alumni !`,
+        `Fonds insuffisants (${cost.money}$ et Rep ${cost.reputation} requis). Inscris-la d’abord à l’Académie pour payer 150$ et profiter du rabais Alumni !`,
       );
       return;
     }
@@ -188,6 +200,7 @@ export const CityMapView: React.FC<Props> = ({
     });
     setStatusLog(`${recruited.fullName} travaille désormais au Venus's Club !`);
     setEncounter(null);
+    setSelectedLocId(null);
   };
 
   const handlePhotoSession = (girlId: string) => {
@@ -225,276 +238,266 @@ export const CityMapView: React.FC<Props> = ({
         ].slice(0, 40),
       };
     });
-    setStatusLog('Séance photo terminée ! Notoriété, Naturisme et compétence Pose Club augmentés.');
+    setStatusLog(`Séance photo terminée ! Pose, Naturisme et Prestige augmentés.`);
   };
 
-  const academyGirls = state.girls.filter((g) => g.stage === 'academy');
-
   return (
-    <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-5 p-4 lg:grid-cols-12">
-      {/* Carte de la ville */}
-      <div className="lg:col-span-7 space-y-4">
-        <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <MapPin className="h-5 w-5 text-sky-400" />
-                Carte de la Ville & Recrutement de Rue
-              </h2>
-              <p className="text-xs text-slate-400">
-                Clique sur un quartier pour explorer, aborder de nouvelles filles ou lancer un shooting.
-              </p>
+    <div className="relative h-[calc(100vh-49px)] w-full overflow-hidden bg-[#070912]">
+      {/* Carte interactive plein écran */}
+      <div className="relative flex h-full w-full items-center justify-center overflow-auto bg-[#0b101d]">
+        <div className="relative w-full max-w-[1680px] aspect-[16/9] shadow-2xl">
+          <img
+            src="/assets/academy/bg/city_map.webp"
+            alt="Carte de la ville"
+            className="h-full w-full object-cover select-none"
+          />
+
+          {/* Icônes interactives placées aux emplacements exacts de la carte */}
+          {CITY_LOCATIONS.map((loc) => {
+            const coords = MAP_COORDS[loc.id];
+            if (!coords) return null;
+            return (
+              <button
+                key={loc.id}
+                onMouseEnter={() => setHoveredName(`${loc.name} — ${loc.description}`)}
+                onMouseLeave={() => setHoveredName('')}
+                onClick={() => handleExploreLocation(loc.id)}
+                style={{ left: coords.left, top: coords.top, width: coords.width }}
+                className="group absolute transition-transform duration-150 hover:z-20 hover:scale-110 focus:outline-none"
+              >
+                <img
+                  src={loc.icon}
+                  alt={loc.name}
+                  className="w-full drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)] group-hover:brightness-125"
+                />
+                <span className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/25 bg-black/85 px-2.5 py-0.5 text-[11px] font-bold text-white opacity-90 shadow-lg group-hover:border-sky-400 group-hover:text-sky-200">
+                  {loc.name}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* Entrée directe vers Venus's Club sur la carte */}
+          <button
+            onMouseEnter={() =>
+              setHoveredName("Venus's Club — Entrer dans le club de nuit et gérer les cabines")
+            }
+            onMouseLeave={() => setHoveredName('')}
+            onClick={() => onNavigate('club_hub')}
+            style={{ left: '56%', top: '44%' }}
+            className="group absolute z-10 flex flex-col items-center transition-transform hover:scale-110"
+          >
+            <div className="rounded-2xl border-2 border-rose-400/70 bg-black/75 p-2 shadow-[0_0_25px_rgba(244,63,94,0.5)] backdrop-blur-sm group-hover:border-rose-300">
+              <img src="/assets/club/ui/logo.webp" alt="Venus's Club" className="h-12 object-contain" />
             </div>
-            <button
-              onClick={() => handleExploreLocation(selectedLocId)}
-              className="flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
-            >
-              <Search className="h-3.5 w-3.5" />
-              Patrouiller ({selectedLoc.name})
-            </button>
-          </div>
-
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/10 bg-slate-950">
-            <img
-              src="/assets/academy/bg/city_map.webp"
-              alt="Carte de la ville"
-              className="h-full w-full object-cover opacity-90"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20" />
-
-            {CITY_LOCATIONS.map((loc) => {
-              const active = loc.id === selectedLocId;
-              return (
-                <button
-                  key={loc.id}
-                  onClick={() => handleExploreLocation(loc.id)}
-                  style={{ left: `${loc.x}%`, top: `${loc.y}%` }}
-                  className={`group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center transition ${
-                    active ? 'z-20 scale-110' : 'z-10 hover:scale-110'
-                  }`}
-                >
-                  <div
-                    className={`rounded-xl border p-1.5 backdrop-blur-md transition ${
-                      active
-                        ? 'border-sky-400 bg-sky-500/40 shadow-lg shadow-sky-500/40'
-                        : 'border-white/25 bg-slate-950/80 group-hover:border-rose-400'
-                    }`}
-                  >
-                    <img src={loc.icon} alt={loc.name} className="h-9 w-9 object-contain" />
-                  </div>
-                  <span className="mt-1 rounded bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-white shadow">
-                    {loc.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 rounded-xl border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
-            {statusLog}
-          </div>
+            <span className="mt-1 rounded-full bg-rose-600 px-3 py-0.5 text-[11px] font-black text-white shadow-lg">
+              Entrer au Venus’s Club
+            </span>
+          </button>
         </div>
 
-        {/* Raccourcis rapides vers les salles de l'Académie */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <button
-            onClick={() => onNavigate('academy_office')}
-            className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/90 p-3 text-left hover:border-sky-400/50"
-          >
-            <img src="/assets/academy/icons/pc_management_menu.webp" alt="" className="h-9 w-9" />
-            <div>
-              <div className="text-xs font-bold text-white">Bureau & PC</div>
-              <div className="text-[11px] text-slate-400">Règles, PTA & Élèves</div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('academy_exam')}
-            className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/90 p-3 text-left hover:border-rose-400/50"
-          >
-            <img src="/assets/academy/icons/pc_class_assignment.webp" alt="" className="h-9 w-9" />
-            <div>
-              <div className="text-xs font-bold text-white">Salle d’Examen</div>
-              <div className="text-[11px] text-slate-400">Former & Corrompre</div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('academy_graduation')}
-            className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/90 p-3 text-left hover:border-amber-400/50"
-          >
-            <img src="/assets/academy/icons/pc_student.webp" alt="" className="h-9 w-9" />
-            <div>
-              <div className="text-xs font-bold text-white">Remise des Diplômes</div>
-              <div className="text-[11px] text-slate-400">Envoyer vers le Club</div>
-            </div>
-          </button>
+        {/* Bandeau flottant en bas de carte */}
+        <div className="pointer-events-none fixed bottom-4 left-1/2 z-20 w-[92%] max-w-3xl -translate-x-1/2">
+          <div className="game-glass rounded-2xl px-4 py-2.5 text-center text-xs font-medium text-slate-100 shadow-2xl">
+            {hoveredName || statusLog}
+          </div>
         </div>
       </div>
 
-      {/* Panneau Lieu / Rencontre dans la rue */}
-      <div className="lg:col-span-5 space-y-4">
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/90">
-          <div className="relative h-44 w-full">
-            <img src={selectedLoc.bg} alt={selectedLoc.name} className="h-full w-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
-            <div className="absolute bottom-3 left-4 right-4">
-              <div className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                Quartier sélectionné
-              </div>
-              <h3 className="text-xl font-bold text-white">{selectedLoc.name}</h3>
-              <p className="text-xs text-slate-300">{selectedLoc.description}</p>
-            </div>
+      {/* SCÈNE VISUAL NOVEL PLEIN ÉCRAN : Rencontre de rue */}
+      {encounter && (
+        <div className="fixed inset-0 top-12 z-30 flex flex-col justify-end overflow-hidden bg-black">
+          <img
+            src={selectedLoc.bg}
+            alt={selectedLoc.name}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/40" />
+
+          {/* Bouton fermer en haut à droite */}
+          <button
+            onClick={() => {
+              setEncounter(null);
+              setSelectedLocId(null);
+            }}
+            className="absolute right-5 top-4 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/70 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-black"
+          >
+            <X className="h-4 w-4" /> Quitter le lieu
+          </button>
+
+          {/* Grand personnage debout devant le décor */}
+          <div className="pointer-events-none relative z-10 flex flex-1 items-end justify-center overflow-hidden">
+            <img
+              src={getPortraitForOpenness(encounter.girl, 'academy')}
+              alt={encounter.girl.fullName}
+              className="h-[78vh] max-h-[820px] object-contain object-bottom drop-shadow-[0_10px_35px_rgba(0,0,0,0.9)]"
+            />
           </div>
 
-          <div className="p-4">
-            {encounter ? (
-              <div className="space-y-4">
-                <div className="flex gap-4">
-                  <img
-                    src={getPortraitForOpenness(encounter.girl, 'academy')}
-                    alt={encounter.girl.fullName}
-                    className="h-44 w-32 shrink-0 rounded-xl border border-white/15 object-cover object-top bg-slate-950"
-                  />
-                  <div className="flex-1 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-lg font-bold text-white">{encounter.girl.fullName}</h4>
-                        <div className="text-xs text-slate-400">
-                          {encounter.girl.physical.age} ans · {encounter.girl.physical.height} cm ·{' '}
-                          {encounter.girl.physical.hairColor} / {encounter.girl.physical.bustType}
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-xs font-bold text-rose-300">
-                        Rapport {encounter.rapport}%
-                      </span>
-                    </div>
+          {/* Boîte de dialogue style Ren'Py en bas */}
+          <div className="relative z-20 mx-auto mb-5 w-[95%] max-w-5xl">
+            <div className="mb-1.5 flex items-center justify-between px-2">
+              <div className="vn-namebox rounded-t-xl rounded-br-xl px-5 py-1.5 text-sm font-black text-white">
+                {encounter.girl.fullName} · {encounter.girl.physical.age} ans
+              </div>
+              <div className="flex items-center gap-2 rounded-full border border-white/20 bg-black/80 px-3 py-1 text-xs font-bold text-rose-300">
+                <span>{selectedLoc.name}</span>
+                <span>·</span>
+                <span>Rapport {encounter.rapport}%</span>
+                <span>·</span>
+                <span className="text-fuchsia-300">Ouv. {encounter.girl.club.openness}%</span>
+              </div>
+            </div>
 
-                    <p className="text-xs text-slate-300 leading-relaxed">{encounter.girl.bio}</p>
+            <div className="vn-textbox rounded-2xl p-5 space-y-4">
+              <p className="text-sm leading-relaxed text-slate-100">
+                {encounter.dialogueStep === 0 ? encounter.girl.bio : statusLog}
+              </p>
 
-                    <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
-                      <div className="rounded bg-white/5 px-2 py-1">
-                        Corruption: <strong className="text-rose-300">{encounter.girl.academy.corruption}</strong>
-                      </div>
-                      <div className="rounded bg-white/5 px-2 py-1">
-                        Naturisme: <strong className="text-amber-300">{encounter.girl.academy.naturism}</strong>
-                      </div>
-                      <div className="rounded bg-white/5 px-2 py-1">
-                        Ouverture Club: <strong className="text-fuchsia-300">{encounter.girl.club.openness}</strong>
-                      </div>
-                      <div className="rounded bg-white/5 px-2 py-1">
-                        Spécialité: <strong className="text-sky-300">{encounter.girl.club.specialty}</strong>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interactions de rue */}
-                <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleTalkEncounter('friendly')}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-sky-500/30 bg-sky-500/15 px-2 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                    className="flex items-center gap-1.5 rounded-xl border border-sky-400/40 bg-sky-500/20 px-3.5 py-2 text-xs font-bold text-sky-100 hover:bg-sky-500/35"
                   >
-                    <MessageCircleHeart className="h-3.5 w-3.5" />
-                    Discuter
+                    <MessageCircleHeart className="h-3.5 w-3.5" /> Discuter
                   </button>
                   <button
                     onClick={() => handleTalkEncounter('bold')}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/15 px-2 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                    className="flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/20 px-3.5 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/35"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Séduire
+                    <Sparkles className="h-3.5 w-3.5" /> Séduire
                   </button>
                   <button
                     onClick={() => handleTalkEncounter('opportunity')}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/15 px-2 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+                    className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/20 px-3.5 py-2 text-xs font-bold text-amber-100 hover:bg-amber-500/35"
                   >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    Proposer
+                    <UserPlus className="h-3.5 w-3.5" /> Parler du Club
                   </button>
                 </div>
 
-                {/* Décision de recrutement : École OU Club direct */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 pt-1 border-t border-white/10">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={handleEnrollAcademy}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-3 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                    className="flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-sky-400"
                   >
-                    <GraduationCap className="h-4 w-4" />
-                    Inscrire à l’Académie (150 $)
+                    <GraduationCap className="h-4 w-4" /> Inscrire à l’Académie (150$)
                   </button>
                   <button
                     onClick={handleRecruitClubDirect}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-rose-500 px-3 py-2.5 text-xs font-bold text-white hover:bg-rose-400"
+                    className="flex items-center gap-1.5 rounded-xl bg-rose-500 px-4 py-2 text-xs font-black text-white hover:bg-rose-400"
                   >
-                    <Building2 className="h-4 w-4" />
-                    Recruter au Club ({encounter.girl.moneyCost} $)
+                    <Building2 className="h-4 w-4" /> Recruter au Club ({encounter.girl.moneyCost}$)
                   </button>
                 </div>
               </div>
-            ) : selectedLocId === 'shoot_studio' ? (
-              <div className="space-y-3">
-                <div className="text-xs font-semibold text-slate-300 flex items-center gap-2">
-                  <Camera className="h-4 w-4 text-amber-300" />
-                  Séance Photo au Studio (120 $ · +Pose & +Notoriété pour le Club)
-                </div>
-                <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1">
-                  {academyGirls.map((g) => (
-                    <div
-                      key={g.id}
-                      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-2"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <img
-                          src={getPortraitForOpenness(g, 'academy')}
-                          alt={g.fullName}
-                          className="h-10 w-10 rounded-lg object-cover object-top"
-                        />
-                        <div>
-                          <div className="text-xs font-bold text-white">{g.fullName}</div>
-                          <div className="text-[11px] text-slate-400">
-                            Pose {g.club.posing} · Notoriété {g.academy.fame}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => handlePhotoSession(g.id)}
-                        className="rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
-                      >
-                        Shooter (120 $)
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-400">
-                  Patrouille dans ce lieu pour croiser des recrues potentielles. Chaque quartier
-                  influence les traits de départ des filles rencontrées (ex. Plage = Naturisme,
-                  Bar = Ouverture Club).
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => handleExploreLocation(selectedLocId)}
-                    className="rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
-                  >
-                    Chercher quelqu’un ici
-                  </button>
-                  {selectedLocId === 'academy' && academyGirls[0] && (
-                    <button
-                      onClick={() => onSelectStudentForExam(academyGirls[0].id)}
-                      className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/25"
-                    >
-                      Aller directement en cours / examen
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* SCÈNE ACADÉMIE (accès rapide Bureau / Examen / Cour) */}
+      {!encounter && selectedLocId === 'academy' && (
+        <div className="fixed inset-0 top-12 z-30 flex items-end justify-center bg-black/80 p-6">
+          <img
+            src="/assets/academy/bg/school_outside.webp"
+            alt="Corrupted Academy"
+            className="absolute inset-0 h-full w-full object-cover opacity-80"
+          />
+          <div className="relative z-10 vn-textbox w-full max-w-3xl rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="vn-namebox rounded-xl px-4 py-1 text-sm font-black text-white">
+                {state.academyName}
+              </div>
+              <button
+                onClick={() => setSelectedLocId(null)}
+                className="rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-sm text-slate-200">
+              Tu te tiens devant le portail de l’Académie. {academyGirls.length} élève(s) sont
+              actuellement inscrites. Où veux-tu aller ?
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={() => onNavigate('academy_office')}
+                className="rounded-xl bg-sky-500 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-sky-400"
+              >
+                Entrer dans mon Bureau (PC)
+              </button>
+              {academyGirls[0] && (
+                <button
+                  onClick={() => onSelectStudentForExam(academyGirls[0].id)}
+                  className="rounded-xl bg-rose-500 px-5 py-2.5 text-xs font-black text-white hover:bg-rose-400"
+                >
+                  Aller en Salle d’Examen
+                </button>
+              )}
+              <button
+                onClick={() => onNavigate('academy_graduation')}
+                className="rounded-xl border border-amber-400/50 bg-amber-500/20 px-4 py-2.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+              >
+                Cérémonie de Diplôme
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCÈNE STUDIO PHOTO */}
+      {!encounter && selectedLocId === 'shoot_studio' && (
+        <div className="fixed inset-0 top-12 z-30 flex items-center justify-center bg-black/85 p-6">
+          <img
+            src="/assets/academy/bg/shoot_studio.webp"
+            alt="Studio Photo"
+            className="absolute inset-0 h-full w-full object-cover opacity-55"
+          />
+          <div className="relative z-10 vn-textbox w-full max-w-3xl rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-base font-black text-amber-300">
+                <Camera className="h-5 w-5" />
+                Studio Photo & Vidéo (120$ · +Pose & +Notoriété)
+              </div>
+              <button
+                onClick={() => setSelectedLocId(null)}
+                className="rounded-lg bg-white/10 p-1.5 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid max-h-80 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2">
+              {academyGirls.map((g) => (
+                <div
+                  key={g.id}
+                  className="flex items-center justify-between rounded-xl border border-white/15 bg-black/55 p-2.5"
+                >
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={getPortraitForOpenness(g, 'academy')}
+                      alt={g.fullName}
+                      className="h-14 w-12 rounded-lg object-cover object-top"
+                    />
+                    <div className="text-xs">
+                      <div className="font-bold text-white">{g.fullName}</div>
+                      <div className="text-slate-300">
+                        Pose {g.club.posing} · Notoriété {g.academy.fame}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handlePhotoSession(g.id)}
+                    className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
+                  >
+                    Shooter
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -156,9 +156,21 @@ export const GirlChatView: React.FC<Props> = ({
   };
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-4 p-4">
+    <div className="relative min-h-[calc(100vh-49px)] w-full overflow-hidden bg-black">
+      {/* Décor immersif Salon Privé / Bureau */}
+      <div
+        className="fixed inset-0 top-12 bg-cover bg-center"
+        style={{
+          backgroundImage: `url('${
+            activeGirl?.stage === 'club' ? '/assets/club/bg/office.webp' : '/assets/academy/bg/bedroom.webp'
+          }')`,
+        }}
+      />
+      <div className="fixed inset-0 top-12 bg-black/65" />
+
+      <div className="relative z-10 mx-auto max-w-[1650px] space-y-4 p-4">
       {/* Header Alpaca & Nicole */}
-      <div className="rounded-2xl border border-purple-500/30 bg-slate-900/90 p-4 space-y-3">
+      <div className="game-glass rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-extrabold text-white flex items-center gap-2">
@@ -253,7 +265,7 @@ export const GirlChatView: React.FC<Props> = ({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Liste de toutes les filles */}
-        <div className="lg:col-span-3 rounded-2xl border border-white/10 bg-slate-900/90 p-3 space-y-3">
+        <div className="game-glass lg:col-span-3 rounded-2xl p-3 space-y-3">
           <div className="flex flex-wrap gap-1 text-[10px]">
             {(
               [
@@ -315,7 +327,7 @@ export const GirlChatView: React.FC<Props> = ({
 
         {/* Zone de chat libre */}
         {activeGirl && (
-          <div className="lg:col-span-6 flex h-[640px] flex-col rounded-2xl border border-white/10 bg-slate-900/90 overflow-hidden">
+          <div className="vn-textbox lg:col-span-6 flex h-[640px] flex-col rounded-2xl overflow-hidden">
             {/* Barre du chat */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-slate-950/70 px-4 py-3">
               <div className="flex items-center gap-2.5">
@@ -462,27 +474,24 @@ export const GirlChatView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Panneau Mémoire Persistante & Promesses */}
+        {/* Panneau Portrait grand format + Mémoire Persistante */}
         {activeGirl && (
           <div className="lg:col-span-3 space-y-3">
-            <div className="rounded-2xl border border-white/10 bg-slate-900/90 p-3.5 space-y-3 text-xs">
-              <div className="flex gap-3">
+            <div className="game-glass overflow-hidden rounded-2xl text-xs">
+              <div className="relative h-64 w-full bg-gradient-to-b from-purple-950/30 to-black">
                 <img
                   src={getPortraitForOpenness(activeGirl, activeGirl.stage === 'club' ? 'club' : 'academy')}
                   alt={activeGirl.fullName}
-                  className="h-28 w-22 rounded-xl object-cover object-top"
+                  className="h-full w-full object-contain object-bottom pt-2 drop-shadow-[0_8px_20px_rgba(0,0,0,0.9)]"
                 />
-                <div className="flex-1 space-y-1">
-                  <div className="text-sm font-extrabold text-white">{activeGirl.fullName}</div>
-                  <div className="text-[11px] text-slate-400">
-                    {activeGirl.physical.age} ans · {activeGirl.physical.height} cm
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent p-3">
+                  <div className="text-sm font-black text-white game-text-shadow">{activeGirl.fullName}</div>
+                  <div className="text-[11px] text-slate-300">
+                    {activeGirl.physical.age} ans · Aff {activeGirl.academy.affection}% · Obé {activeGirl.academy.obedience}% · Ouv {activeGirl.club.openness}%
                   </div>
-                  <div className="text-emerald-300">Affection : {activeGirl.academy.affection}%</div>
-                  <div className="text-sky-300">Obéissance : {activeGirl.academy.obedience}%</div>
-                  <div className="text-rose-300">Ouverture : {activeGirl.club.openness}%</div>
-                  <div className="text-amber-300">Crainte : {activeGirl.academy.fear}%</div>
                 </div>
               </div>
+              <div className="p-3.5 space-y-3">
 
               {/* Promesses */}
               <div className="space-y-1.5 border-t border-white/10 pt-2.5">
@@ -564,9 +573,11 @@ export const GirlChatView: React.FC<Props> = ({
                   )}
                 </div>
               </div>
+              </div>
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );
