@@ -218,29 +218,31 @@ PYEOF
     exit 1
   fi
 
-  # Localisation des binaires Player Linux Mono x64 dans l'archive extraite
-  VAR_DIR="$(find "$TMP_UNITY" -type d -name "linux64_with_gfx_jobs_nondevelopment_mono" | head -n1 || true)"
+  # Localisation des binaires Player Linux Mono x64 NON-HEADLESS dans l'archive extraite
+  echo "  -> Variations trouvées dans le module Unity :"
+  find "$TMP_UNITY" -type f -name "LinuxPlayer" -printf '     %h\n' || true
+
+  VAR_DIR="$(find "$TMP_UNITY" -type f -name "LinuxPlayer" -printf '%h\n' | grep -v -i 'headless' | grep -i 'nondevelopment' | head -n1 || true)"
   if [[ -z "$VAR_DIR" ]]; then
-    VAR_DIR="$(find "$TMP_UNITY" -type d -name "linux64_nondevelopment_mono" | head -n1 || true)"
-  fi
-  if [[ -z "$VAR_DIR" ]]; then
-    LINUX_BIN="$(find "$TMP_UNITY" -type f -name "LinuxPlayer" | head -n1 || true)"
-    VAR_DIR="$(dirname "$LINUX_BIN")"
+    VAR_DIR="$(find "$TMP_UNITY" -type f -name "LinuxPlayer" -printf '%h\n' | grep -v -i 'headless' | head -n1 || true)"
   fi
 
   if [[ -z "$VAR_DIR" || ! -f "$VAR_DIR/LinuxPlayer" ]]; then
-    echo "ERREUR: LinuxPlayer introuvable dans le module Unity téléchargé."
+    echo "ERREUR: LinuxPlayer graphique (non-headless) introuvable dans le module Unity téléchargé."
     exit 1
   fi
+  echo "  -> Variation sélectionnée : $VAR_DIR"
 
   cp -a "$VAR_DIR/LinuxPlayer" "$OUT_DIR/${APP_NAME}.x86_64"
   if [[ -f "$VAR_DIR/UnityPlayer.so" ]]; then
     cp -a "$VAR_DIR/UnityPlayer.so" "$OUT_DIR/UnityPlayer.so"
   fi
 
-  MONO_SRC="$(find "$TMP_UNITY" -type d -path "*Variations*MonoBleedingEdge" -o -type d -name "MonoBleedingEdge" | head -n1 || true)"
+  MONO_SRC=""
   if [[ -d "$VAR_DIR/Data/MonoBleedingEdge" ]]; then
     MONO_SRC="$VAR_DIR/Data/MonoBleedingEdge"
+  else
+    MONO_SRC="$(find "$TMP_UNITY" -type d -name "MonoBleedingEdge" | grep -v -i 'headless' | head -n1 || true)"
   fi
   if [[ -z "$MONO_SRC" || ! -d "$MONO_SRC" ]]; then
     echo "ERREUR: MonoBleedingEdge Linux introuvable dans le module Unity téléchargé."
@@ -250,16 +252,21 @@ PYEOF
   cp -a "$MONO_SRC" "$OUT_DIR/MonoBleedingEdge"
   cp -a "$MONO_SRC" "$TARGET_DATA/MonoBleedingEdge"
 
-  RES_SRC=""
+  rm -rf "$TARGET_DATA/Resources"
+  mkdir -p "$TARGET_DATA/Resources"
   if [[ -d "$VAR_DIR/Data/Resources" ]]; then
-    RES_SRC="$VAR_DIR/Data/Resources"
-  else
-    RES_SRC="$(find "$TMP_UNITY" -type f -name "unity_builtin_extra" -exec dirname {} \; | head -n1 || true)"
+    cp -a "$VAR_DIR/Data/Resources/"* "$TARGET_DATA/Resources/" || true
   fi
-  if [[ -n "$RES_SRC" && -d "$RES_SRC" ]]; then
-    rm -rf "$TARGET_DATA/Resources"
-    cp -a "$RES_SRC" "$TARGET_DATA/Resources"
+  if [[ ! -f "$TARGET_DATA/Resources/unity_builtin_extra" ]]; then
+    BUILTIN_EXTRA="$(find "$TMP_UNITY" -type f -name "unity_builtin_extra" | grep -v -i 'headless' | head -n1 || true)"
+    [[ -n "$BUILTIN_EXTRA" ]] && cp -a "$BUILTIN_EXTRA" "$TARGET_DATA/Resources/unity_builtin_extra"
   fi
+  if [[ ! -f "$TARGET_DATA/Resources/unity default resources" ]]; then
+    DEF_RES="$(find "$TMP_UNITY" -type f -name "unity default resources" | grep -v -i 'headless' | head -n1 || true)"
+    [[ -n "$DEF_RES" ]] && cp -a "$DEF_RES" "$TARGET_DATA/Resources/unity default resources"
+  fi
+  echo "  -> Resources Linux installées :"
+  ls -lh "$TARGET_DATA/Resources/"
 fi
 
 chmod +x "$OUT_DIR/${APP_NAME}.x86_64"
