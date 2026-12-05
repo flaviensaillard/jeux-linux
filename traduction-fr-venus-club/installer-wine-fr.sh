@@ -42,11 +42,14 @@ fi
 cp "$SCRIPT_DIR/BepInEx/config/AutoTranslatorConfig.ini" "$GAME_DIR/BepInEx/config/AutoTranslatorConfig.ini"
 cp "$SCRIPT_DIR/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt" "$GAME_DIR/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt"
 
-# Lanceur Wine avec override winhttp=n,b indispensable pour charger BepInEx sous Wine !
+# Lanceur Wine avec :
+# - winhttp=n,b : charge BepInEx + traduction FR sous Wine
+# - d3d11,d3d10core,dxgi,d3d9=b : utilise WineD3D (évite tout blocage DXVK)
+# - explorer /desktop=Venus,1280x720 -screen-fullscreen 0 : contourne le bug NVIDIA RandR
 cat > "$GAME_DIR/Lancer_VenusClub_Wine_FR.sh" <<'EOF'
 #!/usr/bin/env bash
 cd "$(dirname "${BASH_SOURCE[0]}")"
-WINEDLLOVERRIDES="winhttp=n,b" wine "Venus's Club Happy Hour.exe"
+WINEDLLOVERRIDES="winhttp=n,b;d3d11,d3d10core,dxgi,d3d9=b" wine explorer /desktop=Venus,1280x720 "Venus's Club Happy Hour.exe" -screen-fullscreen 0
 EOF
 chmod +x "$GAME_DIR/Lancer_VenusClub_Wine_FR.sh"
 
