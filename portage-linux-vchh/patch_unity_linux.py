@@ -76,6 +76,14 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
                     d["resizableWindow"] = 1
                     obj.save_typetree(d)
 
+        elif base == "globalgamemanagers.assets":
+            for obj in env.objects:
+                if obj.type.name == "MonoScript":
+                    d = obj.read_typetree()
+                    if d.get("m_ClassName") == "RegisterGirl":
+                        d["m_ExecutionOrder"] = -100
+                        obj.save_typetree(d)
+
         elif base == "resources.assets" and linux_shaders:
             for obj in env.objects:
                 if obj.type.name == "Shader":
