@@ -27,7 +27,7 @@ init 1 python:
             _tmap["venus_club"] = 10
 
     database_daily_updates["venus_club_daily"] = vc_daily_hook
-    database_after_load_updates["venus_club_after_load"] = vc_ensure_state
+    database_after_load_updates["venus_club_after_load"] = vc_after_load_hook
 
 label show_venus_club:
     $ leave_after_speaking = False

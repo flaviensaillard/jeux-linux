@@ -8,3 +8,127 @@ init -2 python:
     VC_ASSISTANT_COSTUMES = [{'name': 'Sexy casual clothes', 'subNames': ['Sexy casual', 'Sexy casual 2', 'Sexy casual 3'], 'description': ['A sexy outfit for casual times.', 'A sexy outfit for casual times.', 'A sexy outfit for casual times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Sexy casual_1', 'Sexy casual_2', 'Sexy casual_3'], 'directoryName': 'Sexy casual clothes/'}, {'name': 'Starting outfit', 'subNames': ['Starting outfit', 'Starting outfit, no jacket'], 'description': ['An assistant outfit. Formal and comfortable.', 'An assistant outfit. Formal and comfortable.'], 'currentLevel': 0, 'maxLevel': 2, 'imagesPaths': ['Starting outfit_1', 'Starting outfit_2'], 'directoryName': 'Starting outfit/', 'bought': True}, {'name': 'Tennis outfit', 'subNames': ['Tennis outfit', 'Tennis outfit 2', 'Tennis outfit 3', 'Tennis outfit 4', 'Tennis outfit 5', 'Tennis outfit 6', 'Tennis outfit 7', 'Tennis outfit 8'], 'description': ['The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.', 'The tennis outfit she uses for your matches.'], 'currentLevel': 0, 'maxLevel': 8, 'imagesPaths': ['1', '2', '3', '4', '5', '6', '7', '8'], 'directoryName': 'Tennis outfit/'}, {'name': 'Bar dress', 'subNames': ['Bar dress', 'Bar dress 2', 'Bar dress 3', 'Bar dress 4', 'Bar dress 5', 'Bar dress 6', 'Bar dress 7', 'Bar dress 8', 'Bar dress 9'], 'description': ['The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.', 'The dress she wears for your dates at the bar.'], 'currentLevel': 0, 'maxLevel': 9, 'imagesPaths': ['Basic pose (0002)', 'Smiling_Pose (0003)', 'Date pose 2 (007)', 'Date pose 3 (0020)', '5', '6', '7', '8', '9'], 'directoryName': 'Bar dress/', 'bought': True}, {'name': 'Teacher costume', 'subNames': ['Teacher', 'Teacher 2', 'Teacher 3'], 'description': ['A teacher outfit, for learning times.', 'A teacher outfit, for learning times.', 'A teacher outfit, for learning times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Teacher_1', 'Teacher_2', 'Teacher_3'], 'directoryName': 'Teacher outfit/'}, {'name': 'Cosplay', 'subNames': ['Cosplay', 'Cosplay 2', 'Cosplay 3'], 'description': ['A futuristic cosplay for geeky times.', 'A futuristic cosplay for geeky times.', 'A futuristic cosplay for geeky times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Cosplay_1', 'Cosplay_2', 'Cosplay_3'], 'directoryName': 'Cosplay/'}, {'name': 'Bikini', 'subNames': ['Bikini', 'Bikini 2', 'Bikini 3'], 'description': ['A bikini for summer (and wet?) times.', 'A bikini for summer (and wet?) times.', 'A bikini for summer (and wet?) times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Bikini_1', 'Bikini_2', 'Bikini_3'], 'directoryName': 'Bikini/'}, {'name': 'Doctor', 'subNames': ['Doctor', 'Doctor 2', 'Doctor 3'], 'description': ['A doctor uniform for healing times.', 'A doctor uniform for healing times.', 'A doctor uniform for healing times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Doctor_1', 'Doctor_2', 'Doctor_3'], 'directoryName': 'Doctor/'}, {'name': 'Maid', 'subNames': ['Maid', 'Maid 2', 'Maid 3'], 'description': ['A maid uniform for cleaning times.', 'A maid uniform for cleaning times.', 'A maid uniform for cleaning times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Maid_1', 'Maid_2', 'Maid_3'], 'directoryName': 'Maid/'}, {'name': 'Workout clothes', 'subNames': ['Workout', 'Workout 2', 'Workout 3'], 'description': ['A workout outfit for sport times.', 'A workout outfit for sport times.', 'A workout outfit for sport times.'], 'currentLevel': 0, 'maxLevel': 3, 'imagesPaths': ['Workout_1', 'Workout_2', 'Workout_3'], 'directoryName': 'Workout clothes/'}]
     VC_ASSISTANT_DATES = [{'id': 3, 'name': 'Baseball', 'directoryName': 'Baseball', 'maxPortraitLevel': 4, 'maxBackgroundLevel': 1, 'portraitsPaths': ['Assistant/images/Dates/Baseball/1', 'Assistant/images/Dates/Baseball/2', 'Assistant/images/Dates/Baseball/3', 'Assistant/images/Dates/Baseball/4'], 'backgroundsPaths': ['Dialog backgrounds/DateBackgrounds/bar'], 'dialogLines': [[]], 'characterDated': 'assistant', 'thumbnailImagePath': 'Assistant/images/Cafe dress/Basic pose (0002)'}, {'id': 2, 'name': 'Tennis', 'directoryName': 'Tennis', 'maxPortraitLevel': 8, 'maxBackgroundLevel': 1, 'maxVideoLevel': 0, 'portraitsPaths': ['Assistant/images/Dates/Tennis/1', 'Assistant/images/Dates/Tennis/2', 'Assistant/images/Dates/Tennis/3', 'Assistant/images/Dates/Tennis/4', 'Assistant/images/Dates/Tennis/5', 'Assistant/images/Dates/Tennis/6', 'Assistant/images/Dates/Tennis/7', 'Assistant/images/Dates/Tennis/8'], 'backgroundsPaths': ['Dialog backgrounds/DateBackgrounds/Tennis_court'], 'dialogLines': [[]], 'characterDated': 'assistant', 'thumbnailImagePath': 'Assistant/images/Dates/Tennis/1'}, {'id': 1, 'name': 'Bar', 'directoryName': 'Cafe', 'maxPortraitLevel': 9, 'maxBackgroundLevel': 1, 'maxVideoLevel': 5, 'portraitsPaths': ['Assistant/images/Cafe dress/Basic pose (0002)', 'Assistant/images/Cafe dress/Smiling_Pose (0003)', 'Assistant/images/Dates/Cafe/Date pose 2 (007)', 'Assistant/images/Dates/Cafe/Date pose 3 (0020)', 'Assistant/images/Dates/Cafe/5', 'Assistant/images/Dates/Cafe/6', 'Assistant/images/Dates/Cafe/7', 'Assistant/images/Dates/Cafe/8', 'Assistant/images/Dates/Cafe/9'], 'backgroundsPaths': ['Dialog backgrounds/DateBackgrounds/bar'], 'dialogLines': [[]], 'characterDated': 'assistant', 'thumbnailImagePath': 'Assistant/images/Cafe dress/Basic pose (0002)', 'bought': True}]
     VC_NICOLE_BIO = "Nicole is your personal assistant. You don't know much about her, just that she is good at her job, is a bit more strict than the girls who work here (although you sometimes manage to make her relax) and recently accepted to work along the other girls.\r\nYou should probably keep working and interacting with her to discover more..."
+
+    VC_GIRL_TRAITS = [
+        ("Scholar", "Réduit le coût des leçons et accélère l'apprentissage en cabine (+25%).", "TRAINING"),
+        ("Exhibitionist", "Accepte les actes Solo/Pose quelle que soit son ouverture.", "HOSTESS"),
+        ("Gespote Connected", "Ses clients rapportent +2 Influence supplémentaire.", "SECRETARY"),
+        ("Investor Darling", "Augmente les gains de Connexions & bonus Investisseurs.", "ACCOUNTING"),
+        ("High Roller Specialist", "Bonus de +25% avec les clients Riches / VIP.", "HOSTESS"),
+        ("Energy Drinker", "Consomme 30% d'énergie en moins dans les cabines.", "MORALE"),
+        ("Social Butterfly", "Gagne sa Popularité deux fois plus vite.", "ADVERTISING"),
+        ("Tease", "Lorsque vous utilisez Zoom sur sa cabine, ses compétences augmentent.", "NONE"),
+    ]
+
+    VC_BROKERS = [
+        {
+            "id": "money",
+            "title": "MONEY, INFLUENCE, CONNECTION",
+            "desc": "Fournit argent, influence et connexions en échange d'une fille correspondant aux goûts du Broker.",
+            "days": 2,
+            "rep_cost": 8,
+            "reward_cash": 1800,
+            "reward_inf": 6,
+            "reward_con": 4,
+        },
+        {
+            "id": "blackmail",
+            "title": "IT'S NOT BLACKMAIL",
+            "desc": "Ce Broker conserve des dossiers sur des travailleuses potentielles : envoie une fille et recrute une nouvelle candidate.",
+            "days": 2,
+            "rep_cost": 12,
+            "reward_cash": 600,
+            "reward_inf": 3,
+            "reward_con": 2,
+        },
+        {
+            "id": "hardfucks",
+            "title": "SCHOOL OF HARD FUCKS",
+            "desc": "Accélère l'entraînement de toutes les compétences et augmente fortement l'Ouverture de la fille envoyée.",
+            "days": 2,
+            "rep_cost": 10,
+            "reward_skill": 6,
+            "reward_openness": 12,
+        },
+    ]
+
+    VC_INVESTORS = [
+        {
+            "id": "inv1",
+            "name": "Banking Investor (Marcus Vance)",
+            "img": "Invest_01",
+            "req_type": "girls",
+            "req_val": 3,
+            "req_label": "Avoir au moins 3 filles recrutées",
+            "daily_cash": 350,
+            "bonus_desc": "+$350/jour d'intérêts bancaires et +10% sur les recettes cabines.",
+        },
+        {
+            "id": "inv2",
+            "name": "Nightlife Syndicate (Elena Rostova)",
+            "img": "Invest_02",
+            "req_type": "rep",
+            "req_val": 40,
+            "req_label": "Atteindre 40 de Réputation",
+            "daily_cash": 600,
+            "bonus_desc": "+$600/jour + attire davantage de clients Aisés & VIP.",
+        },
+        {
+            "id": "inv3",
+            "name": "Political Patron (Sénateur Sterling)",
+            "img": "Invest_03",
+            "req_type": "inf",
+            "req_val": 25,
+            "req_label": "Atteindre 25 d'Influence",
+            "daily_cash": 900,
+            "bonus_desc": "+$900/jour + +3 Connexions chaque matin.",
+        },
+        {
+            "id": "inv4",
+            "name": "Crown Holdings (Apex Group)",
+            "img": "Invest_04",
+            "req_type": "cash",
+            "req_val": 8000,
+            "req_label": "Détenir $8 000 en banque",
+            "daily_cash": 1500,
+            "bonus_desc": "+$1 500/jour + débloque le prestige maximal des Couronnes.",
+        },
+    ]
+
+    VC_MISSIONS = [
+        {
+            "id": "m1_staff",
+            "title": "1. Recruter une équipe (3 filles)",
+            "desc": "Nicole : « Boss, une seule fille ne suffira jamais ! Recrutez 3 filles et revenez me voir. »",
+            "req_text": "3 filles recrutées",
+            "reward_text": "+$500 trouvés dans le bureau + 25 Pts Nicole",
+        },
+        {
+            "id": "m2_equip",
+            "title": "2. Équiper le Club (Bar / Pharmacie / Cabines)",
+            "desc": "Nicole : « Les clients veulent boire, fumer ou des préservatifs en cabine. Achetez au moins 2 améliorations. »",
+            "req_text": "2 améliorations achetées",
+            "reward_text": "+10 Réputation + 30 Pts Nicole",
+        },
+        {
+            "id": "m3_openness",
+            "title": "3. Briser la glace (Openness >= 25)",
+            "desc": "Nicole : « Il faut que nos filles soient plus ouvertes aux demandes des clients. »",
+            "req_text": "Une fille avec Openness >= 25",
+            "reward_text": "Nicole retire sa veste + 40 Pts Nicole + débloque l'arc Gespote",
+        },
+        {
+            "id": "m4_gespote",
+            "title": "4. Rencontrer Nicolette Shea (Mafia Gespote)",
+            "desc": "Une visiteuse inattendue attend sur le parking du club...",
+            "req_text": "Accepter la rencontre sur le parking",
+            "reward_text": "+10 Influence + accès complet au Crime Office / Power Broker",
+        },
+        {
+            "id": "m5_nicole_late",
+            "title": "5. Fin de soirée avec Nicole",
+            "desc": "Après le service, une lumière brille encore dans le bureau de Nicole...",
+            "req_text": "Compléter 1 soirée en cabine",
+            "reward_text": "Débloque les Dates avec Nicole & ses tenues",
+        },
+    ]

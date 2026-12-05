@@ -1,9 +1,11 @@
-# Écrans complets Venus's Club Happy Hour (visuels Unity originaux + cabines temps réel)
+# Écrans complets Venus's Club Happy Hour (clone complet avec vidéos continues, Nicole, Brokers, Investisseurs, Tenues, Missions)
 
 default vc_mode = "hub"
 default vc_tab = "club"
 default vc_msg = ""
 default vc_gal_girl = None
+default vc_gal_vid_idx = 0
+default vc_staff_sub = "list"
 
 init -1 python:
     def vc_open_tab(tab_name):
@@ -15,6 +17,15 @@ init -1 python:
 
     def vc_select_gallery_girl(gid):
         renpy.store.vc_gal_girl = gid
+        renpy.store.vc_gal_vid_idx = 0
+
+    def vc_gallery_step_vid(delta, total):
+        if total > 0:
+            renpy.store.vc_gal_vid_idx = (renpy.store.vc_gal_vid_idx + delta) % total
+
+    def vc_quit_club_to_map():
+        vc_act_close_club()
+        renpy.store.vc_active_story = None
 
     def vc_imp_image(name):
         mapping = {
@@ -28,6 +39,7 @@ init -1 python:
             "Broker": "powerbrokerbutton",
             "Influencers": "camgirl",
             "Investment fund": "investorbutton",
+            "Investors": "Invest_01",
             "Club upgrade": "Main_Club",
             "Stripper pole": "Dance_01",
             "Glory holes": "Oral_Booth_01",
@@ -35,16 +47,28 @@ init -1 python:
             "Mirrors": "Coach_1",
             "Camera": "camgirl",
             "Personal coach": "Personal_coach_01",
+            "Wardrobe": "Sexy_01",
+            "Lounge": "Coach_1",
+            "Bar": "drink",
+            "Pharmacy": "pill",
+            "Condom dispenser": "condom",
+            "Cigarettes dispenser": "cigarette",
+            "Special training": "Workout_1",
+            "Prestations rooms": "Sex_Booth_01",
+            "Modular booths": "Modular_Booths_01",
         }
         return vc_ui(mapping.get(name, "Modular_Booths_01"))
 
     def vc_pol_image(name):
         mapping = {
             "Closer dance": "Dance_closer",
+            "Dance closer": "Dance_closer",
             "Topless dance": "Dance_topless",
+            "Dance topless": "Dance_topless",
+            "Dance": "Basic_dance",
             "Pose naked": "Pose_Naked",
             "Solo fingering": "Pose_HandMast",
-            "Toy masturbation": "Pose_ToyMast",
+            "Toys masturbation": "Pose_ToyMast",
             "Handjob": "Foreplay_Booth_01",
             "Footjob": "Foreplay_01",
             "Titsjob": "Foreplay_01",
@@ -55,8 +79,10 @@ init -1 python:
             "Back vaginal": "Sex_01",
             "Anal": "Sex_01",
             "Threesome": "Double_finish_01",
+            "Threesome finish": "Double_finish_01",
             "Foursome": "Triple_finish_01",
-            "Inside finish": "Sex_01",
+            "Orgy": "Triple_finish_01",
+            "Creampie": "Sex_01",
             "Body cumshot": "Finish_Body_01",
             "Facial": "Oral_01",
             "Swallow": "Oral_Booth_01",
@@ -70,7 +96,7 @@ init -1 python:
         return vc_ui(help_type)
 
     def vc_act_label(act_key):
-        for k, lbl, _ in VC_ACTS:
+        for k, lbl, _, _ in VC_ACTS:
             if k == act_key:
                 return lbl
         return act_key
@@ -114,7 +140,7 @@ screen vc_club_screen():
             add hub_bg xysize (1920, 1080)
         else:
             add Solid("#12091c")
-        add Solid("#090412B8")
+        add Solid("#090412B0")
 
         vbox:
             xpos 0
@@ -130,7 +156,7 @@ screen vc_club_screen():
                 ysize 84
                 padding (22, 10)
                 hbox:
-                    spacing 18
+                    spacing 16
                     yalign 0.5
                     $ logo_p = vc_ui("Venuss_Club_Logo")
                     if logo_p:
@@ -144,14 +170,14 @@ screen vc_club_screen():
                         yalign 0.5
                         if crown_p:
                             add Transform(crown_p, xysize=(32, 32)) yalign 0.5
-                        text "Niv.[st.club_level] | Couronnes:[st.crowns]" size 20 bold True color "#ffd166" yalign 0.5
+                        text "Niv.[st.club_level] | Couronnes:[st.crowns]/5" size 19 bold True color "#ffd166" yalign 0.5
 
-                    text "Argent: $[player.cash]" size 22 bold True color "#6ee7b7" yalign 0.5
-                    text "Rép:[st.reputation]" size 19 color "#f9a8d4" yalign 0.5
-                    text "Inf:[st.influence]" size 19 color "#93c5fd" yalign 0.5
-                    text "Con:[st.connections]" size 19 color "#fca5a5" yalign 0.5
-                    text "Nicole:[st.assistant_points]pts" size 19 color "#fde68a" yalign 0.5
-                    text "Jour [time_manager.day] ([time_manager.hour]:00)" size 18 color "#cbd5e1" yalign 0.5
+                    text "Argent: $[player.cash]" size 21 bold True color "#6ee7b7" yalign 0.5
+                    text "Rép:[st.reputation]" size 18 color "#f9a8d4" yalign 0.5
+                    text "Inf:[st.influence]" size 18 color "#93c5fd" yalign 0.5
+                    text "Con:[st.connections]" size 18 color "#fca5a5" yalign 0.5
+                    text "Nicole:[st.assistant_points]pts" size 18 color "#fde68a" yalign 0.5
+                    text "J[time_manager.day] ([time_manager.hour]:00)" size 17 color "#cbd5e1" yalign 0.5
 
                     textbutton "Carte":
                         xalign 1.0
@@ -162,7 +188,7 @@ screen vc_club_screen():
                         text_color "#ffffff"
                         text_size 18
                         text_bold True
-                        action Return("close")
+                        action [Function(vc_quit_club_to_map), Return("close")]
 
             # CORPS PRINCIPAL : MENU GAUCHE + CONTENU DROITE
             hbox:
@@ -171,22 +197,21 @@ screen vc_club_screen():
                 xalign 0.5
                 spacing 16
 
-                # COLONNE MENU CLUB (VRAIS BOUTONS VCHH)
                 frame:
                     background Solid("#120820DD")
                     xsize 320
                     ysize 960
-                    padding (16, 16)
+                    padding (16, 14)
                     vbox:
-                        spacing 10
+                        spacing 8
                         $ btn_green = vc_ui("Venuss_Club_Green_Button")
                         $ btn_pink = vc_ui("Venuss_Club__Button_cut_no_shadow")
                         $ btn_silver = vc_ui("Venuss_Club__silver_button")
 
                         textbutton "OUVRIR LES CABINES\n(Lancer la soirée)":
                             xsize 288
-                            ysize 88
-                            background (Transform(btn_green, xysize=(288, 88)) if btn_green else Solid("#15803d"))
+                            ysize 82
+                            background (Transform(btn_green, xysize=(288, 82)) if btn_green else Solid("#15803d"))
                             hover_background Solid("#22c55e")
                             text_color "#ffffff"
                             text_size 18
@@ -194,40 +219,38 @@ screen vc_club_screen():
                             text_xalign 0.5
                             action Function(vc_act_open_night)
 
-                        null height 4
-
                         $ nav_items = [
-                            ("club", "Hall du Club"),
+                            ("club", "Hall & Missions"),
                             ("recruit", f"Recrutement ({len(avail_girls)})"),
                             ("staff", f"Personnel & Tenues ({len(rec_girls)})"),
                             ("upgrades", "Améliorations"),
                             ("policies", "Politiques du Club"),
                             ("backoffice", "Back Office"),
                             ("office", "Bureau (Nicole)"),
-                            ("broker", "Power Broker"),
+                            ("broker", "Power Broker & Crime"),
+                            ("investors", "Investisseurs"),
                             ("gallery", "Galerie Photos/Vidéos"),
                         ]
                         for tid, tlabel in nav_items:
                             $ is_sel = (vc_tab == tid)
                             textbutton tlabel:
                                 xsize 288
-                                ysize 58
-                                background (Solid("#be185d") if is_sel else (Transform(btn_pink, xysize=(288, 58)) if btn_pink else Solid("#2e1845")))
+                                ysize 50
+                                background (Solid("#be185d") if is_sel else (Transform(btn_pink, xysize=(288, 50)) if btn_pink else Solid("#2e1845")))
                                 hover_background Solid("#db2777")
                                 text_color "#ffffff"
-                                text_size 18
+                                text_size 17
                                 text_bold True
                                 text_xalign 0.5
                                 action Function(vc_open_tab, tid)
 
-                        null height 6
                         textbutton "Sync Girlpacks":
                             xsize 288
-                            ysize 46
-                            background (Transform(btn_silver, xysize=(288, 46)) if btn_silver else Solid("#334155"))
+                            ysize 40
+                            background (Transform(btn_silver, xysize=(288, 40)) if btn_silver else Solid("#334155"))
                             hover_background Solid("#475569")
                             text_color "#ffffff"
-                            text_size 16
+                            text_size 15
                             text_xalign 0.5
                             action Function(vc_act_rescan)
 
@@ -236,9 +259,8 @@ screen vc_club_screen():
                                 background Solid("#1e293bEE")
                                 xsize 288
                                 padding (10, 8)
-                                text "[vc_safe_txt(vc_msg)]" size 15 color "#86efac"
+                                text "[vc_safe_txt(vc_msg)]" size 14 color "#86efac"
 
-                # ZONE DE CONTENU DROITE
                 frame:
                     background Solid("#0f0719D4")
                     xsize 1544
@@ -261,12 +283,17 @@ screen vc_club_screen():
                         elif vc_tab == "office":
                             use vc_tab_office(st)
                         elif vc_tab == "broker":
-                            use vc_tab_broker(st)
+                            use vc_tab_broker(st, rec_girls)
+                        elif vc_tab == "investors":
+                            use vc_tab_investors(st)
                         elif vc_tab == "gallery":
                             use vc_tab_gallery(st, girls_list)
 
+    if vc_active_story is not None:
+        use vc_story_overlay()
+
 # ------------------------------------------------------------------
-# SCÈNE TEMPS RÉEL DES CABINES (CLONE EXACT DE BoothGameBehavior)
+# SCÈNE TEMPS RÉEL DES CABINES (VIDÉOS CONTINUES + CLIENTS + CADEAUX + FINISHERS)
 # ------------------------------------------------------------------
 screen vc_night_shift_screen(st):
     $ ns = st.night_shift
@@ -275,9 +302,8 @@ screen vc_night_shift_screen(st):
         add booth_bg xysize (1920, 1080)
     else:
         add Solid("#12091c")
-    add Solid("#07030D99")
+    add Solid("#07030D88")
 
-    # Boucle temps réel de la soirée (toutes les 0.5s)
     timer 0.5 repeat True action Function(vc_night_tick)
 
     vbox:
@@ -297,80 +323,91 @@ screen vc_night_shift_screen(st):
                 spacing 16
                 yalign 0.5
 
-                # Chrono & Contrôles
                 vbox:
                     spacing 4
-                    xsize 310
+                    xsize 410
                     $ t_col = "#fca5a5" if ns.time_left < 20 else "#fde047"
-                    text "SOIRÉE : [vc_fmt_time(ns.time_left)]" size 26 bold True color t_col
-                    text "Gains ce soir : +$[ns.total_earned] | Clients : [ns.clients_served]" size 17 bold True color "#6ee7b7"
                     hbox:
-                        spacing 8
+                        spacing 10
+                        text "SOIRÉE : [vc_fmt_time(ns.time_left)]" size 25 bold True color t_col
+                        if ns.theme_night:
+                            text "THEME NIGHT !" size 16 bold True color "#ff5fb2" yalign 0.5
+                    text "Gains ce soir : +$[ns.total_earned] | Clients : [ns.clients_served]" size 16 bold True color "#6ee7b7"
+                    hbox:
+                        spacing 6
                         textbutton ("Reprendre" if ns.paused else "Pause"):
                             background Solid("#334155")
                             hover_background Solid("#475569")
                             padding (10, 4)
-                            text_size 15
+                            text_size 14
                             text_color "#ffffff"
                             action Function(vc_night_toggle_pause)
-                        textbutton ("Vitesse x2" if ns.speed == 1 else "Vitesse x1"):
+                        textbutton ("x2" if ns.speed == 1 else "x1"):
                             background Solid("#1d4ed8")
                             hover_background Solid("#2563eb")
                             padding (10, 4)
-                            text_size 15
+                            text_size 14
                             text_color "#ffffff"
                             action Function(vc_night_toggle_speed)
+                        textbutton "Auto-remplir":
+                            background Solid("#0f766e")
+                            hover_background Solid("#14b8a6")
+                            padding (10, 4)
+                            text_size 14
+                            text_bold True
+                            text_color "#ffffff"
+                            action Function(vc_night_auto_fill)
                         textbutton "Fin soirée":
                             background Solid("#991b1b")
                             hover_background Solid("#dc2626")
                             padding (10, 4)
-                            text_size 15
+                            text_size 14
                             text_color "#ffffff"
                             action Function(vc_night_finish_now)
 
-                # Roster des filles cliquables pour assigner en cabine
                 vbox:
                     spacing 4
-                    text "FILLES DISPONIBLES (cliquez une fille puis cliquez une cabine) :" size 15 bold True color "#f9a8d4"
+                    text "FILLES DISPONIBLES (cliquez une fille puis cliquez une cabine, ou 'Auto-remplir') :" size 14 bold True color "#f9a8d4"
                     viewport:
-                        xsize 1540
+                        xsize 1440
                         ysize 82
                         clipping True
                         scrollbars "horizontal"
                         hbox:
                             spacing 10
                             for g in st.recruited_girls():
-                                $ b_num = ns.girl_in_any_booth(g.id)
-                                $ is_gsel = (ns.selected_girl_id == g.id)
-                                $ bg_g = Solid("#db2777") if is_gsel else (Solid("#1e293b") if b_num == 0 else Solid("#0f3d2e"))
-                                button:
-                                    background bg_g
-                                    hover_background Solid("#be185d")
-                                    xsize 225
-                                    ysize 74
-                                    padding (8, 6)
-                                    action Function(vc_night_select_girl, g.id)
-                                    hbox:
-                                        spacing 8
-                                        if vc_image_exists(g.portrait):
-                                            add Transform(g.portrait, xysize=(54, 60), fit="cover") yalign 0.5
-                                        vbox:
-                                            yalign 0.5
-                                            text "[vc_safe_txt(g.name)]" size 15 bold True color "#ffffff"
-                                            text "Énergie: [int(g.energy)]%" size 13 color ("#86efac" if g.energy >= 30 else "#fca5a5")
-                                            if b_num > 0:
-                                                text "En Cabine [b_num]" size 13 bold True color "#fde047"
-                                            else:
-                                                text "Libre" size 13 color "#cbd5e1"
+                                if g.broker_days_left == 0:
+                                    $ b_num = ns.girl_in_any_booth(g.id)
+                                    $ is_gsel = (ns.selected_girl_id == g.id)
+                                    $ bg_g = Solid("#db2777") if is_gsel else (Solid("#1e293b") if b_num == 0 else Solid("#0f3d2e"))
+                                    button:
+                                        background bg_g
+                                        hover_background Solid("#be185d")
+                                        xsize 225
+                                        ysize 74
+                                        padding (8, 6)
+                                        action Function(vc_night_select_girl, g.id)
+                                        hbox:
+                                            spacing 8
+                                            if vc_image_exists(g.portrait):
+                                                add Transform(g.portrait, xysize=(54, 60), fit="cover") yalign 0.5
+                                            vbox:
+                                                yalign 0.5
+                                                text "[vc_safe_txt(g.name)]" size 15 bold True color "#ffffff"
+                                                text "Én:[int(g.energy)]% | Open:[int(g.openness)]" size 12 color ("#86efac" if g.energy >= 30 else "#fca5a5")
+                                                if b_num > 0:
+                                                    text "En Cabine [b_num]" size 13 bold True color "#fde047"
+                                                else:
+                                                    text "Libre ([g.trait_name[:12]])" size 12 color "#cbd5e1"
 
-        # CORPS DE LA SOIRÉE : FILE CLIENTS (GAUCHE) + CABINES EN DIRECT (DROITE)
+        # CORPS DE LA SOIRÉE
         hbox:
             xsize 1896
             ysize 938
             xalign 0.5
             spacing 14
 
-            # FILE D'ATTENTE DES CLIENTS (STYLE waiting.png)
+            # FILE D'ATTENTE DES CLIENTS
             frame:
                 background Solid("#120820EA")
                 xsize 370
@@ -406,22 +443,21 @@ screen vc_night_shift_screen(st):
                                         spacing 10
                                         $ c_port = vc_ui("Client_Portrait_01")
                                         if c_port:
-                                            add Transform(c_port, xysize=(58, 58), fit="cover") yalign 0.5
+                                            add Transform(c_port, xysize=(56, 56), fit="cover") yalign 0.5
                                         $ grp_ico_name = "mafia_icon_1" if c.client_group == "CRIMINAL" else ("police_icon_1" if c.client_group == "POLITICIAN" else ("investorbutton" if c.client_group == "INVESTOR" else ""))
                                         $ grp_ico = vc_ui(grp_ico_name) if grp_ico_name else ""
                                         if grp_ico:
-                                            add Transform(grp_ico, xysize=(28, 28), fit="contain") yalign 0.5
+                                            add Transform(grp_ico, xysize=(26, 26), fit="contain") yalign 0.5
                                         vbox:
                                             spacing 2
                                             text "[vc_safe_txt(c.name)]" size 15 bold True color "#ffffff"
-                                            text "Groupe: [c.group_label] | x[c.multiplier]" size 13 color "#93c5fd"
+                                            text "[c.group_label] | x[c.multiplier]" size 13 color "#93c5fd"
                                             text "Aime: [vc_act_label(c.favorite_act)]" size 13 color "#f9a8d4"
                                             text "Finisher: [vc_fin_label(c.favorite_finisher)] ([int(c.wait_timer)]s)" size 12 color "#fde68a"
 
                             if not ns.waiting_clients:
                                 text "De nouveaux clients arrivent..." size 15 italic True color "#94a3b8"
 
-                    # Journal en direct
                     text "ÉVÉNEMENTS EN DIRECT" size 15 bold True color "#f9a8d4"
                     frame:
                         background Solid("#090410CC")
@@ -452,29 +488,27 @@ screen vc_night_shift_screen(st):
                         frame:
                             background Solid("#160b26EC")
                             xsize 488
-                            ysize 452
+                            ysize 456
                             padding (12, 10)
                             vbox:
                                 spacing 6
 
-                                # En-tête de cabine
                                 hbox:
                                     xsize 464
                                     spacing 8
                                     text "CABINE [b.number]" size 19 bold True color "#ffd166"
                                     if g:
-                                        text "• [vc_safe_txt(g.name)] ([int(g.energy)]%)" size 16 bold True color "#f9a8d4"
+                                        text "• [vc_safe_txt(g.name)] ([int(g.energy)]%)" size 15 bold True color "#f9a8d4"
                                     else:
-                                        text "• Vide" size 16 color "#94a3b8"
+                                        text "• Vide" size 15 color "#94a3b8"
                                     if b.client:
                                         text "+$[b.earned]" size 17 bold True color "#6ee7b7" xalign 1.0
 
-                                # ÉTAT 1 : CABINE VIDE
                                 if b.is_empty():
                                     frame:
                                         background Solid("#0b0514AA")
                                         xsize 464
-                                        ysize 360
+                                        ysize 370
                                         padding (16, 16)
                                         vbox:
                                             xalign 0.5
@@ -495,14 +529,13 @@ screen vc_night_shift_screen(st):
                                                     text_color "#ffffff"
                                                     action Function(vc_night_click_booth, b.number)
                                             else:
-                                                text "Sélectionnez une fille en haut pour l'installer." size 14 color "#cbd5e1" xalign 0.5
+                                                text "Sélectionnez une fille en haut ou cliquez 'Auto-remplir'." size 14 color "#cbd5e1" xalign 0.5
 
-                                # ÉTAT 2 : FILLE PRÊTE, ATTEND UN CLIENT
                                 elif b.is_ready_for_client():
                                     frame:
                                         background Solid("#110820CC")
                                         xsize 464
-                                        ysize 360
+                                        ysize 370
                                         padding (12, 12)
                                         vbox:
                                             xalign 0.5
@@ -531,9 +564,8 @@ screen vc_night_shift_screen(st):
                                                     text_color "#ffffff"
                                                     action Function(vc_night_free_girl, b.number)
 
-                                # ÉTAT 3 : SCÈNE EN COURS OU FINISHER PRÊT !
                                 else:
-                                    # Zone vidéo en cabine (vraie vidéo Girlpack/Performances/Work/...)
+                                    # LECTEUR VIDÉO PERSISTANT SUR CANAL DÉDIÉ (NE REDÉMARRE PAS !)
                                     hbox:
                                         spacing 10
                                         frame:
@@ -541,8 +573,9 @@ screen vc_night_shift_screen(st):
                                             xsize 300
                                             ysize 170
                                             padding (0, 0)
-                                            if b.current_video and vc_image_exists(b.current_video):
-                                                add Movie(play=b.current_video, size=(300, 170), loop=True)
+                                            $ b_mov = b.get_movie_widget()
+                                            if b_mov is not None:
+                                                add Transform(b_mov, xysize=(300, 170), fit="contain")
                                             elif g and vc_image_exists(g.portrait):
                                                 add Transform(g.portrait, xysize=(300, 170), fit="contain") xalign 0.5 yalign 0.5
 
@@ -558,7 +591,10 @@ screen vc_night_shift_screen(st):
                                                 ysize 10
                                                 left_bar Solid("#22c55e" if b.client.happiness >= 60 else "#eab308")
                                                 right_bar Solid("#334155")
-                                            if not b.finished:
+                                            if b.finishing_key:
+                                                text "FINISHER: [vc_fin_label(b.finishing_key)]" size 14 bold True color "#ff5fb2"
+                                                text "([int(b.finishing_timer) + 1]s)" size 14 color "#fde047"
+                                            elif not b.finished:
                                                 text "Temps: [int(b.time_left)]s" size 14 bold True color "#ffffff"
                                                 bar:
                                                     value max(0.0, b.duration - b.time_left)
@@ -579,12 +615,9 @@ screen vc_night_shift_screen(st):
                                                 text_color "#ffffff"
                                                 action Function(vc_night_zoom, b.number)
 
-                                    # Barre changement d'acte en temps réel
                                     hbox:
                                         spacing 8
                                         xsize 464
-                                        $ l_arr = vc_ui("LeftArrowWhite")
-                                        $ r_arr = vc_ui("RightArrowWhite")
                                         textbutton "<":
                                             xsize 46
                                             ysize 34
@@ -608,8 +641,26 @@ screen vc_night_shift_screen(st):
                                             text_bold True
                                             action Function(vc_night_cycle_act, b.number, 1)
 
-                                    # Demande d'aide urgente (drink / cigarette / pill / condom)
-                                    if b.help_asked and not b.finished:
+                                    if b.finishing_key:
+                                        frame:
+                                            background Solid("#4a044eEE")
+                                            xsize 464
+                                            ysize 84
+                                            padding (10, 8)
+                                            hbox:
+                                                spacing 12
+                                                yalign 0.5
+                                                text "Vidéo Finisher en cours..." size 16 bold True color "#fde047" yalign 0.5
+                                                textbutton "Encaisser maintenant":
+                                                    background Solid("#16a34a")
+                                                    hover_background Solid("#22c55e")
+                                                    padding (12, 8)
+                                                    text_size 15
+                                                    text_bold True
+                                                    text_color "#ffffff"
+                                                    action Function(vc_night_finish_collect_now, b.number)
+
+                                    elif b.help_asked and not b.finished:
                                         frame:
                                             background Solid("#7c2d12EE")
                                             xsize 464
@@ -633,7 +684,6 @@ screen vc_night_shift_screen(st):
                                                         else:
                                                             text "[htype[:3]]" size 12 color "#ffffff" xalign 0.5 yalign 0.5
 
-                                    # Boutons Finishers quand le temps est écoulé !
                                     elif b.finished:
                                         frame:
                                             background Solid("#3b0764EE")
@@ -668,7 +718,7 @@ screen vc_night_shift_screen(st):
                                     else:
                                         text "Favori client : [vc_act_label(b.client.favorite_act)] / [vc_fin_label(b.client.favorite_finisher)]" size 13 color "#cbd5e1"
 
-    # POPUP ZOOM CABINE EN DIRECT
+    # POPUP ZOOM CABINE EN DIRECT (RÉUTILISE LA MÊME VIDÉO SANS RECOMMENCER !)
     if ns.zoomed_booth_num is not None:
         $ zb = ns.booths[ns.zoomed_booth_num - 1]
         $ zg = st.girls.get(zb.girl_id) if zb.girl_id else None
@@ -702,8 +752,9 @@ screen vc_night_shift_screen(st):
                     xsize 1280
                     ysize 720
                     xalign 0.5
-                    if zb.current_video and vc_image_exists(zb.current_video):
-                        add Movie(play=zb.current_video, size=(1280, 720), loop=True)
+                    $ zb_mov = zb.get_movie_widget()
+                    if zb_mov is not None:
+                        add Transform(zb_mov, xysize=(1280, 720), fit="contain")
                     elif zg and vc_image_exists(zg.portrait):
                         add Transform(zg.portrait, xysize=(1280, 720), fit="contain") xalign 0.5 yalign 0.5
 
@@ -734,7 +785,7 @@ screen vc_night_shift_screen(st):
                                 text_color "#ffffff"
                                 action Function(vc_night_help, zb.number, htype)
 
-                    if zb.finished:
+                    if zb.finished and not zb.finishing_key:
                         for fkey, flbl, req_pol in VC_FINISHERS:
                             $ f_ok = (req_pol is None or st.has_policy(req_pol) or fkey in ("Inside/Creampie", "Body/Body", "Facial/Face"))
                             if f_ok:
@@ -746,8 +797,15 @@ screen vc_night_shift_screen(st):
                                     text_bold True
                                     text_color "#ffffff"
                                     action Function(vc_night_finisher, zb.number, fkey)
+                    elif zb.finishing_key:
+                        textbutton "Encaisser maintenant":
+                            background Solid("#16a34a")
+                            padding (14, 10)
+                            text_size 16
+                            text_bold True
+                            text_color "#ffffff"
+                            action Function(vc_night_finish_collect_now, zb.number)
 
-    # POPUP RÉCAPITULATIF DE FIN DE SOIRÉE (dayRecapPopup)
     if ns.show_recap:
         frame:
             background Solid("#090412F2")
@@ -785,35 +843,93 @@ screen vc_night_shift_screen(st):
 # SOUS-ÉCRANS DU HUB CLUB
 # ------------------------------------------------------------------
 screen vc_tab_club_home(st, rec_girls):
-    text "HALL DU VENUS'S CLUB" size 28 bold True color "#ffd166"
-    text "[vc_safe_txt(st.last_shift_report)]" size 18 color "#86efac"
-    text "Cabines actives : [st.max_booths()] / 5  |  Filles recrutées : [len(rec_girls)]  |  Politiques actives : [len(st.policies)]" size 19 color "#e2e8f0"
-    null height 8
-    text "Équipe prête pour ce soir :" size 21 bold True color "#f9a8d4"
+    text "HALL DU VENUS'S CLUB — MISSIONS & HISTOIRE" size 27 bold True color "#ffd166"
+    text "[vc_safe_txt(st.last_shift_report)]" size 17 color "#86efac"
+    hbox:
+        spacing 14
+        text "Cabines actives : [st.max_booths()]/5 | Filles : [len(rec_girls)] | Politiques : [len(st.policies)]" size 17 color "#e2e8f0" yalign 0.5
+        textbutton ("Theme Night : ACTIVE" if st.theme_night_active else "Activer Theme Night"):
+            background (Solid("#db2777") if st.theme_night_active else Solid("#334155"))
+            hover_background Solid("#ec4899")
+            padding (12, 6)
+            text_size 15
+            text_color "#ffffff"
+            action Function(vc_act_toggle_theme)
+        textbutton "Dialogue Intro":
+            background Solid("#4c1d95")
+            hover_background Solid("#6d28d9")
+            padding (12, 6)
+            text_size 15
+            text_color "#ffffff"
+            action Function(vc_start_story, "nicole_intro")
+        textbutton "Rencontrer Nicolette Shea (Mafia)":
+            background Solid("#7f1d1d")
+            hover_background Solid("#dc2626")
+            padding (12, 6)
+            text_size 15
+            text_color "#ffffff"
+            action Function(vc_start_story, "gespote_meeting")
+
     viewport:
         xsize 1490
-        ysize 720
+        ysize 760
         clipping True
         scrollbars "vertical"
-        hbox:
-            box_wrap True
-            spacing 14
-            for g in rec_girls:
+        vbox:
+            spacing 10
+            text "MISSIONS PRINCIPALES DU CLUB :" size 20 bold True color "#f9a8d4"
+            for m in VC_MISSIONS:
+                $ done = m["id"] in st.completed_missions
+                $ ready = st.check_mission_ready(m["id"])
                 frame:
-                    background Solid("#1b0e2eDD")
-                    xsize 470
-                    ysize 165
+                    background (Solid("#113322DD") if done else Solid("#1b0e2eDD"))
+                    xsize 1460
                     padding (12, 10)
                     hbox:
-                        spacing 12
-                        if vc_image_exists(g.portrait):
-                            add Transform(g.portrait, xysize=(110, 140), fit="cover")
+                        xsize 1430
                         vbox:
-                            spacing 4
-                            text "[vc_safe_txt(g.name)]" size 20 bold True color "#ffffff"
-                            text "Énergie: [int(g.energy)]% | Back Office: [g.backoffice_job]" size 15 color "#fde047"
-                            text "Dance:[g.dancing] Pose:[g.posing] Fore:[g.foreplay] Oral:[g.oral] Sex:[g.sex]" size 14 color "#cbd5e1"
-                            text "Photos: [len(g.images)] | Vidéos: [len(g.videos)]" size 14 color "#93c5fd"
+                            xsize 1100
+                            spacing 3
+                            text "[vc_safe_txt(m['title'])]" size 18 bold True color ("#86efac" if done else "#ffffff")
+                            text "[vc_safe_txt(m['desc'])]" size 14 color "#cbd5e1"
+                            text "Objectif : [vc_safe_txt(m['req_text'])]  |  Récompense : [vc_safe_txt(m['reward_text'])]" size 14 color "#fde68a"
+                        if done:
+                            text "TERMINÉE" size 16 bold True color "#86efac" yalign 0.5
+                        elif ready:
+                            textbutton "Valider & Récompense":
+                                yalign 0.5
+                                background Solid("#16a34a")
+                                hover_background Solid("#22c55e")
+                                padding (14, 8)
+                                text_size 15
+                                text_bold True
+                                text_color "#ffffff"
+                                action Function(vc_act_claim_mission, m["id"])
+                        else:
+                            text "En cours" size 15 color "#94a3b8" yalign 0.5
+
+            null height 8
+            text "Équipe prête pour la soirée :" size 20 bold True color "#f9a8d4"
+            hbox:
+                box_wrap True
+                spacing 12
+                for g in rec_girls:
+                    frame:
+                        background Solid("#1b0e2eDD")
+                        xsize 470
+                        ysize 155
+                        padding (12, 10)
+                        hbox:
+                            spacing 12
+                            if vc_image_exists(g.portrait):
+                                add Transform(g.portrait, xysize=(105, 132), fit="cover")
+                            vbox:
+                                spacing 3
+                                text "[vc_safe_txt(g.name)]" size 18 bold True color "#ffffff"
+                                text "Trait: [vc_safe_txt(g.trait_name)]" size 13 color "#93c5fd"
+                                text "Én:[int(g.energy)]% | Open:[int(g.openness)] | Tenue:[vc_safe_txt(g.costume_name or 'Standard')]" size 13 color "#fde047"
+                                text "Dance:[g.dancing] Pose:[g.posing] Oral:[g.oral] Sex:[g.sex]" size 13 color "#cbd5e1"
+                                text "Photos: [len(g.images)] | Vidéos: [len(g.videos)]" size 13 color "#86efac"
 
 screen vc_tab_recruit(st, avail_girls):
     text "RECRUTEMENT DES FILLES" size 28 bold True color "#ffd166"
@@ -836,7 +952,7 @@ screen vc_tab_recruit(st, avail_girls):
                         vbox:
                             spacing 4
                             xsize 980
-                            text "[vc_safe_txt(g.name)]" size 22 bold True color "#ffffff"
+                            text "[vc_safe_txt(g.name)] — Trait: [vc_safe_txt(g.trait_name)]" size 21 bold True color "#ffffff"
                             text "Coût: $[g.money_cost()] | Rép:[g.rep_cost()] | Inf:[g.inf_cost()] | Con:[g.con_cost()]" size 16 color "#fde047"
                             text "Dance:[g.dancing] Pose:[g.posing] Oral:[g.oral] Sex:[g.sex] | Médias: [len(g.images)] img / [len(g.videos)] vid" size 15 color "#cbd5e1"
                             if g.bio:
@@ -854,7 +970,7 @@ screen vc_tab_recruit(st, avail_girls):
                 text "Toutes les filles disponibles ont déjà été recrutées !" size 20 color "#86efac"
 
 screen vc_tab_staff(st, rec_girls):
-    text "PERSONNEL & COMPÉTENCES" size 28 bold True color "#ffd166"
+    text "PERSONNEL, LEÇONS & TENUES (WARDROBE)" size 28 bold True color "#ffd166"
     viewport:
         xsize 1490
         ysize 820
@@ -867,17 +983,53 @@ screen vc_tab_staff(st, rec_girls):
                     background Solid("#1b0e2eDD")
                     xsize 1460
                     padding (14, 12)
-                    hbox:
-                        spacing 16
-                        if vc_image_exists(g.portrait):
-                            add Transform(g.portrait, xysize=(110, 136), fit="cover")
-                        vbox:
-                            spacing 5
-                            text "[vc_safe_txt(g.name)] — Énergie [int(g.energy)]%" size 22 bold True color "#ffffff"
-                            text "Dance:[g.dancing] | Pose:[g.posing] | Foreplay:[g.foreplay] | Oral:[g.oral] | Sex:[g.sex] | Group:[g.group]" size 17 color "#93c5fd"
-                            text "Popularité:[g.popularity] | Ouverture:[g.openness] | Back Office: [g.backoffice_job]" size 16 color "#fde047"
-                            if g.bio:
-                                text "[vc_safe_txt(g.bio[:180])]" size 14 color "#cbd5e1"
+                    vbox:
+                        spacing 8
+                        hbox:
+                            spacing 16
+                            if vc_image_exists(g.portrait):
+                                add Transform(g.portrait, xysize=(110, 136), fit="cover")
+                            vbox:
+                                spacing 4
+                                xsize 860
+                                text "[vc_safe_txt(g.name)] — Énergie [int(g.energy)]% | Openness [int(g.openness)]" size 21 bold True color "#ffffff"
+                                text "Trait : [vc_safe_txt(g.trait_name)] — [vc_safe_txt(g.trait_desc)]" size 14 color "#93c5fd"
+                                text "Dance:[g.dancing] | Pose:[g.posing] | Fore:[g.foreplay] | Oral:[g.oral] | Sex:[g.sex] | Pop:[g.popularity]" size 15 color "#cbd5e1"
+                                text "Tenue : [vc_safe_txt(g.costume_name or 'Aucune')] | Back Office : [g.backoffice_job]" size 15 color "#fde047"
+                            vbox:
+                                spacing 6
+                                yalign 0.5
+                                textbutton "Donner une leçon ($150)":
+                                    xsize 280
+                                    background Solid("#2563eb")
+                                    hover_background Solid("#3b82f6")
+                                    padding (12, 8)
+                                    text_size 15
+                                    text_color "#ffffff"
+                                    action Function(vc_act_lesson, g.id)
+                                textbutton "Négociateur (-5 Inf, +15 Open)":
+                                    xsize 280
+                                    background Solid("#991b1b")
+                                    hover_background Solid("#dc2626")
+                                    padding (12, 8)
+                                    text_size 15
+                                    text_color "#ffffff"
+                                    action Function(vc_act_negotiator, g.id)
+                        hbox:
+                            box_wrap True
+                            spacing 6
+                            text "Tenues :" size 14 bold True color "#f9a8d4" yalign 0.5
+                            for c in VC_COSTUMES[:6]:
+                                $ cname = c["name"]
+                                $ owned = cname in st.unlocked_costumes
+                                $ worn = (g.costume_name == cname)
+                                $ ccost = int(c["pricesMoney"][0])
+                                textbutton ("[vc_safe_txt(c['subNames'][0])]" if owned else "[vc_safe_txt(c['subNames'][0])] ($[ccost])"):
+                                    background (Solid("#db2777") if worn else (Solid("#0f766e") if owned else Solid("#334155")))
+                                    padding (10, 5)
+                                    text_size 13
+                                    text_color "#ffffff"
+                                    action Function(vc_act_equip_costume, g.id, cname)
 
 screen vc_tab_upgrades(st):
     text "AMÉLIORATIONS DU CLUB (BUILDER)" size 28 bold True color "#ffd166"
@@ -942,7 +1094,7 @@ screen vc_tab_policies(st):
                         vbox:
                             xsize 960
                             spacing 4
-                            text "[vc_safe_txt(pol['name'])]" size 20 bold True color ("#86efac" if active else "#ffffff")
+                            text "[vc_safe_txt(pol['name'])] (Openness min: [pol.get('minOpenness', 0)])" size 20 bold True color ("#86efac" if active else "#ffffff")
                             text "[vc_safe_txt(pol.get('description', ''))]" size 15 color "#cbd5e1"
                         if active:
                             text "ACTIVE" size 18 bold True color "#86efac" yalign 0.5
@@ -973,7 +1125,7 @@ screen vc_tab_backoffice(st, rec_girls):
                     padding (12, 10)
                     vbox:
                         spacing 8
-                        text "[vc_safe_txt(g.name)] — Poste actuel : [g.backoffice_job]" size 20 bold True color "#ffffff"
+                        text "[vc_safe_txt(g.name)] (Spécialité conseillée : [g.trait_job]) — Poste actuel : [g.backoffice_job]" size 19 bold True color "#ffffff"
                         hbox:
                             box_wrap True
                             spacing 8
@@ -993,18 +1145,54 @@ screen vc_tab_backoffice(st, rec_girls):
                                     action Function(vc_act_set_bo_job, g.id, jid)
 
 screen vc_tab_office(st):
-    text "BUREAU DE NICOLE (POINTS ASSISTANTE : [st.assistant_points])" size 28 bold True color "#ffd166"
+    text "BUREAU DE NICOLE — POINTS : [st.assistant_points] | OPENNESS : [st.assistant_openness]%" size 27 bold True color "#ffd166"
     hbox:
         spacing 20
-        $ nic_p = vc_ui("Nicole-portrait_small_02")
-        if nic_p:
-            add Transform(nic_p, xysize=(240, 320), fit="cover")
         vbox:
             spacing 10
-            text "Nicole : « Tout est prêt pour les prochaines soirées. »" size 20 italic True color "#f9a8d4"
+            xsize 260
+            $ nic_p = st.nicole_portrait()
+            if nic_p:
+                add Transform(nic_p, xysize=(250, 340), fit="cover")
+            textbutton "Échanger $100 -> 20 Pts":
+                xsize 250
+                background Solid("#0f766e")
+                hover_background Solid("#14b8a6")
+                padding (12, 8)
+                text_size 15
+                text_color "#ffffff"
+                action Function(vc_act_exchange_ap)
+            textbutton "Date : Bar avec Nicole":
+                xsize 250
+                background Solid("#be185d")
+                hover_background Solid("#db2777")
+                padding (12, 8)
+                text_size 15
+                text_color "#ffffff"
+                action Function(vc_start_story, "nicole_date_bar")
+            textbutton "Date : Match de Tennis":
+                xsize 250
+                background Solid("#1d4ed8")
+                hover_background Solid("#2563eb")
+                padding (12, 8)
+                text_size 15
+                text_color "#ffffff"
+                action Function(vc_start_story, "nicole_date_tennis")
+            textbutton "Scène : Soirée tardive":
+                xsize 250
+                background Solid("#4c1d95")
+                hover_background Solid("#6d28d9")
+                padding (12, 8)
+                text_size 15
+                text_color "#ffffff"
+                action Function(vc_start_story, "nicole_late_night")
+
+        vbox:
+            spacing 10
+            text "Boutique de Nicole (Tenues, Dates & Progression) :" size 20 bold True color "#f9a8d4"
             viewport:
                 xsize 1200
-                ysize 740
+                ysize 760
                 clipping True
                 scrollbars "vertical"
                 vbox:
@@ -1035,35 +1223,101 @@ screen vc_tab_office(st):
                                         text_color "#ffffff"
                                         action Function(vc_act_buy_assistant, ai["name"])
 
-screen vc_tab_broker(st):
-    text "POWER BROKER & SERVICES CRIMINELS" size 28 bold True color "#fca5a5"
-    text "Activez la livraison automatique en cabine (boissons, cigarettes, pilules) et la protection." size 17 color "#cbd5e1"
+screen vc_tab_broker(st, rec_girls):
+    text "CRIME OFFICE (MAFIA GESPOTE) & 3 POWER BROKERS" size 28 bold True color "#fca5a5"
     viewport:
         xsize 1490
-        ysize 780
+        ysize 820
         clipping True
         scrollbars "vertical"
         vbox:
-            spacing 10
-            for sv in VC_CRIME_SERVICES:
-                $ on = bool(st.crime_services.get(sv["name"], False))
+            spacing 12
+            text "CONTRATS POWER BROKERS (envoyez une fille pendant 2 jours pour de grosses récompenses) :" size 19 bold True color "#fde047"
+            for br in VC_BROKERS:
                 frame:
-                    background (Solid("#3f121dDD") if on else Solid("#1b0e2eDD"))
+                    background Solid("#2a0f1dDD")
                     xsize 1460
                     padding (12, 10)
+                    vbox:
+                        spacing 6
+                        text "[vc_safe_txt(br['title'])] (Coût : [br['rep_cost']] Réputation | Durée : [br['days']] jours)" size 19 bold True color "#fca5a5"
+                        text "[vc_safe_txt(br['desc'])]" size 15 color "#cbd5e1"
+                        hbox:
+                            box_wrap True
+                            spacing 8
+                            for g in rec_girls[:6]:
+                                if g.broker_days_left > 0:
+                                    text "[vc_safe_txt(g.name)] (en mission: [g.broker_days_left]j)" size 14 color "#fde047" yalign 0.5
+                                else:
+                                    textbutton "Envoyer [vc_safe_txt(g.name)]":
+                                        background Solid("#991b1b")
+                                        hover_background Solid("#dc2626")
+                                        padding (10, 6)
+                                        text_size 14
+                                        text_color "#ffffff"
+                                        action Function(vc_act_send_broker, g.id, br["id"])
+
+            null height 8
+            text "SERVICES DE LA FAMILLE GESPOTE (livraisons automatiques en cabine, Coach, Masseur) :" size 19 bold True color "#f9a8d4"
+            for sv in VC_CRIME_SERVICES:
+                if sv["name"] != "Test":
+                    $ on = bool(st.crime_services.get(sv["name"], False))
+                    frame:
+                        background (Solid("#3f121dDD") if on else Solid("#1b0e2eDD"))
+                        xsize 1460
+                        padding (12, 10)
+                        hbox:
+                            xsize 1430
+                            vbox:
+                                xsize 1120
+                                text "[vc_safe_txt(sv['name'])]" size 19 bold True color ("#86efac" if on else "#ffffff")
+                                text "[vc_safe_txt(sv.get('description', ''))] ($[sv.get('pricePerDayMoney', 0)]/jour | Inf/Con req: [sv.get('priceToAccess', 0)])" size 14 color "#cbd5e1"
+                            textbutton ("ACTIF (Couper)" if on else "Activer"):
+                                yalign 0.5
+                                background (Solid("#15803d") if on else Solid("#991b1b"))
+                                padding (16, 10)
+                                text_size 15
+                                text_color "#ffffff"
+                                action Function(vc_act_toggle_svc, sv["name"])
+
+screen vc_tab_investors(st):
+    text "INVESTISSEURS DU CLUB (REVENUS PASSIFS QUOTIDIENS)" size 28 bold True color "#ffd166"
+    viewport:
+        xsize 1490
+        ysize 820
+        clipping True
+        scrollbars "vertical"
+        vbox:
+            spacing 12
+            for inv in VC_INVESTORS:
+                $ active = inv["id"] in st.active_investors
+                $ ok = st.check_investor(inv)
+                $ i_ico = vc_ui(inv["img"])
+                frame:
+                    background (Solid("#113322DD") if active else Solid("#1b0e2eDD"))
+                    xsize 1460
+                    padding (14, 12)
                     hbox:
-                        xsize 1430
+                        spacing 16
+                        if i_ico:
+                            add Transform(i_ico, xysize=(140, 100), fit="cover") yalign 0.5
                         vbox:
-                            xsize 1120
-                            text "[vc_safe_txt(sv['name'])]" size 20 bold True color ("#86efac" if on else "#ffffff")
-                            text "[vc_safe_txt(sv.get('description', ''))] (Coût/jour: $[sv.get('pricePerDayMoney', 0)] | Inf/Con req: [sv.get('priceToAccess', 0)])" size 15 color "#cbd5e1"
-                        textbutton ("ACTIF (Couper)" if on else "Activer"):
-                            yalign 0.5
-                            background (Solid("#15803d") if on else Solid("#991b1b"))
-                            padding (16, 10)
-                            text_size 16
-                            text_color "#ffffff"
-                            action Function(vc_act_toggle_svc, sv["name"])
+                            xsize 940
+                            spacing 4
+                            text "[vc_safe_txt(inv['name'])]" size 21 bold True color ("#86efac" if active else "#ffffff")
+                            text "Condition : [vc_safe_txt(inv['req_label'])]" size 16 color "#fde047"
+                            text "Avantage : [vc_safe_txt(inv['bonus_desc'])]" size 15 color "#cbd5e1"
+                        if active:
+                            text "PARTENAIRE ACTIF" size 17 bold True color "#86efac" yalign 0.5
+                        else:
+                            textbutton "Signer le contrat":
+                                yalign 0.5
+                                background (Solid("#16a34a") if ok else Solid("#334155"))
+                                hover_background Solid("#22c55e")
+                                padding (16, 10)
+                                text_size 16
+                                text_color "#ffffff"
+                                action Function(vc_act_activate_investor, inv["id"])
 
 screen vc_tab_gallery(st, girls_list):
     python:
@@ -1072,6 +1326,10 @@ screen vc_tab_gallery(st, girls_list):
             cur_g = st.girls.get(vc_gal_girl)
         if not cur_g and girls_list:
             cur_g = girls_list[0]
+        total_v = len(cur_g.videos) if cur_g else 0
+        cur_vid = cur_g.videos[vc_gal_vid_idx % total_v] if (cur_g and total_v > 0) else ""
+        gal_mov = vc_get_gallery_movie(cur_vid)
+
     text "GALERIE PHOTOS & VIDÉOS DES GIRLPACKS" size 28 bold True color "#ffd166"
     hbox:
         spacing 14
@@ -1109,10 +1367,26 @@ screen vc_tab_gallery(st, girls_list):
                     scrollbars "vertical"
                     vbox:
                         spacing 12
-                        text "[vc_safe_txt(cur_g.name)] — [len(cur_g.images)] photos, [len(cur_g.videos)] vidéos" size 20 bold True color "#f9a8d4"
-                        if cur_g.videos:
-                            text "Extrait vidéo en boucle :" size 16 color "#fde047"
-                            add Movie(play=cur_g.videos[0], size=(640, 360), loop=True)
+                        text "[vc_safe_txt(cur_g.name)] — [len(cur_g.images)] photos, [total_v] vidéos" size 20 bold True color "#f9a8d4"
+                        if gal_mov is not None:
+                            hbox:
+                                spacing 12
+                                textbutton "< Vidéo préc.":
+                                    background Solid("#334155")
+                                    hover_background Solid("#475569")
+                                    padding (12, 6)
+                                    text_size 15
+                                    text_color "#ffffff"
+                                    action Function(vc_gallery_step_vid, -1, total_v)
+                                text "Vidéo [(vc_gal_vid_idx % total_v) + 1] / [total_v]" size 16 bold True color "#fde047" yalign 0.5
+                                textbutton "Vidéo suiv. >":
+                                    background Solid("#334155")
+                                    hover_background Solid("#475569")
+                                    padding (12, 6)
+                                    text_size 15
+                                    text_color "#ffffff"
+                                    action Function(vc_gallery_step_vid, 1, total_v)
+                            add gal_mov
                         hbox:
                             box_wrap True
                             spacing 10
