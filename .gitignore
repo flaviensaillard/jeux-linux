@@ -28,3 +28,7 @@ renpy_game/traceback.txt
 renpy_game/errors.txt
 *.rpyc
 *.rpymc
+
+# Venv Python local du script de portage Linux
+portage-linux-vchh/.venv_unitypy
+

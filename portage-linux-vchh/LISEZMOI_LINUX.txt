@@ -1,0 +1,31 @@
+PORTAGE LINUX NATIF — Venus's Club Happy Hour v9.5.0.1 (Unity 2019.4.38f1)
+================================================================================
+
+Ce dossier convertit automatiquement la build Windows "VCHH v9.5.0.1" en une
+version Linux native 64 bits tournant directement sous Unity (sans Wine).
+
+Prérequis sur Linux Mint / Ubuntu :
+  sudo apt update && sudo apt install -y python3 python3-venv curl unzip p7zip-full
+
+Utilisation (en supposant que VCHH v9.5.0.1 est dans ~/Téléchargements/test/VCHH v9.5.0.1) :
+  cd portage-linux-vchh
+  chmod +x creer-version-linux.sh
+  ./creer-version-linux.sh
+
+Ou en précisant les chemins manuellement :
+  ./creer-version-linux.sh \
+    --win-src "$HOME/Téléchargements/test/VCHH v9.5.0.1" \
+    --out "$HOME/Téléchargements/VenusClub-Linux" \
+    --linux-ref "$HOME/Téléchargements/Linux"
+
+Ce que fait le script :
+  1. Copie/lie (hardlinks) Girlpacks/, Musics/ et *.resS/*.resource sans toucher
+     à votre dossier Windows original.
+  2. Installe le moteur officiel Unity Linux 2019.4.38f1 (LinuxPlayer,
+     UnityPlayer.so, MonoBleedingEdge, Resources).
+  3. Convertit les 73 fichiers Unity (.assets / level*) vers StandaloneLinux64,
+     force OpenGLCore + mode fenêtré 1280x720 (évite le crash RandR NVIDIA),
+     et transfère les shaders TextMeshPro Linux depuis --linux-ref si présent.
+  4. Crée deux lanceurs :
+       - Lancer_VenusClub_Linux.sh     (jeu natif Linux original sans mod)
+       - Lancer_VenusClub_Linux_FR.sh  (jeu natif Linux + BepInEx + traduction FR)
