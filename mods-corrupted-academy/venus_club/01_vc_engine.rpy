@@ -461,3 +461,51 @@ init -1 python:
 
     def vc_safe_txt(s):
         return str(s or "").replace("[", "[[")
+
+    def vc_set_msg(res):
+        ok, msg = res
+        renpy.store.vc_msg = msg
+        renpy.notify(msg)
+
+    def vc_action_run_shift():
+        vc_set_msg(vc_ensure_state().run_shift())
+
+    def vc_action_rescan():
+        vc_ensure_state().scan_girlpacks()
+        msg = "Girlpacks et élèves synchronisés !"
+        renpy.store.vc_msg = msg
+        renpy.notify(msg)
+
+    def vc_action_recruit(gid):
+        vc_set_msg(vc_ensure_state().recruit_girl(gid))
+
+    def vc_action_train(gid, stat_name):
+        vc_set_msg(vc_ensure_state().train_girl(gid, stat_name))
+
+    def vc_action_buy_imp(imp_name):
+        st = vc_ensure_state()
+        for imp in VC_IMPROVEMENTS:
+            if imp["name"] == imp_name:
+                vc_set_msg(st.buy_improvement(imp))
+                return
+
+    def vc_action_buy_pol(pol_name):
+        st = vc_ensure_state()
+        for pol in VC_POLICIES:
+            if pol["name"] == pol_name:
+                vc_set_msg(st.buy_policy(pol))
+                return
+
+    def vc_action_toggle_svc(svc_name):
+        st = vc_ensure_state()
+        for svc in VC_CRIME_SERVICES:
+            if svc["name"] == svc_name:
+                vc_set_msg(st.toggle_crime_service(svc))
+                return
+
+    def vc_action_buy_assistant(item_name):
+        st = vc_ensure_state()
+        for item in VC_ASSISTANT_ITEMS:
+            if item["name"] == item_name:
+                vc_set_msg(st.buy_assistant_item(item))
+                return

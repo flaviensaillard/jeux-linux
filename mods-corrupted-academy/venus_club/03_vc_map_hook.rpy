@@ -36,8 +36,7 @@ label show_venus_club:
     $ global_current_location_label = "show_venus_club"
 
     hide screen girl_hud
-    if not renpy.get_screen("player_hud"):
-        show screen player_hud()
+    hide screen player_hud
 
     $ vc_ensure_state()
 
