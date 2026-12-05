@@ -265,6 +265,10 @@ PYEOF
 
   rm -rf "$TARGET_DATA/Resources"
   mkdir -p "$TARGET_DATA/Resources"
+  # Préserve unity_builtin_extra de la build source si le module Linux ne le fournit pas
+  if [[ -f "$WIN_DATA/Resources/unity_builtin_extra" ]]; then
+    cp -a "$WIN_DATA/Resources/unity_builtin_extra" "$TARGET_DATA/Resources/unity_builtin_extra"
+  fi
   if [[ -d "$VAR_DIR/Data/Resources" ]]; then
     cp -a "$VAR_DIR/Data/Resources/"* "$TARGET_DATA/Resources/" || true
   fi
@@ -330,7 +334,7 @@ if [[ "$SKIP_FR" -eq 0 && -d "$REPO_ROOT/traduction-fr-venus-club" ]]; then
 cd "\$(dirname "\${BASH_SOURCE[0]}")"
 export LC_NUMERIC=C
 chmod +x "${APP_NAME}.x86_64" run_bepinex.sh
-exec ./run_bepinex.sh "./${APP_NAME}.x86_64" -force-glcore -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch_fr.log
+exec ./run_bepinex.sh "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch_fr.log
 EOF
   chmod +x "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh"
 else
@@ -343,7 +347,7 @@ cat > "$OUT_DIR/Lancer_VenusClub_Linux.sh" <<EOF
 cd "\$(dirname "\${BASH_SOURCE[0]}")"
 export LC_NUMERIC=C
 chmod +x "${APP_NAME}.x86_64"
-exec "./${APP_NAME}.x86_64" -force-glcore -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch.log
+exec "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch.log
 EOF
 chmod +x "$OUT_DIR/Lancer_VenusClub_Linux.sh"
 

@@ -52,6 +52,9 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
             print(f"[WARN] Aucun shader Linux trouvé dans {lin_res}")
 
     files = sorted(f for f in glob.glob(os.path.join(data_dir, "*")) if is_serialized_asset(f))
+    ube_path = os.path.join(data_dir, "Resources", "unity_builtin_extra")
+    if os.path.isfile(ube_path):
+        files.append(ube_path)
     if not files:
         raise SystemExit(f"Aucun fichier Unity sérialisé trouvé dans {data_dir}")
 
@@ -74,6 +77,7 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
                     d["defaultScreenWidth"] = 1280
                     d["defaultScreenHeight"] = 720
                     d["resizableWindow"] = 1
+                    d["m_MTRendering"] = False
                     obj.save_typetree(d)
 
         elif base == "globalgamemanagers.assets":
