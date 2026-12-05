@@ -3,7 +3,8 @@
 """
 Convertit les fichiers Data d'une build Windows Unity 2019.4.38f1 (VCHH v9.5.0.1)
 vers StandaloneLinux64 (target_platform = 24), OpenGLCore, mode fenêtré 1280x720,
-et transfère les shaders Linux depuis une build Linux de référence si fournie.
+sans rendu multithreadé, et transfère les shaders OpenGLCore depuis une build Linux
+de référence (resources.assets + Resources/unity_builtin_extra).
 """
 import argparse
 import glob
@@ -27,10 +28,10 @@ def is_serialized_asset(path: str) -> bool:
     )
 
 
-def load_linux_shaders(linux_res_path: str) -> dict:
-    if not linux_res_path or not os.path.isfile(linux_res_path):
+def load_linux_shaders(asset_path: str) -> dict:
+    if not asset_path or not os.path.isfile(asset_path):
         return {}
-    env_lin = UnityPy.load(linux_res_path)
+    env_lin = UnityPy.load(asset_path)
     shaders = {}
     for obj in env_lin.objects:
         if obj.type.name == "Shader":
@@ -41,15 +42,39 @@ def load_linux_shaders(linux_res_path: str) -> dict:
     return shaders
 
 
+def replace_shaders_in_env(env, linux_shaders: dict) -> int:
+    replaced = 0
+    for obj in env.objects:
+        if obj.type.name == "Shader":
+            d = obj.read_typetree()
+            name = d.get("m_ParsedForm", {}).get("m_Name") or d.get("m_Name")
+            if name in linux_shaders:
+                src_d = linux_shaders[name]
+                # Préserve les champs attendus par le typetree cible 2019.4.38f1
+                for k in list(d.keys()):
+                    if k in src_d:
+                        d[k] = src_d[k]
+                obj.save_typetree(d)
+                replaced += 1
+    return replaced
+
+
 def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
-    linux_shaders = {}
+    linux_res_shaders = {}
+    linux_ube_shaders = {}
     if linux_ref_data:
         lin_res = os.path.join(linux_ref_data, "resources.assets")
-        linux_shaders = load_linux_shaders(lin_res)
-        if linux_shaders:
-            print(f"[INFO] {len(linux_shaders)} shaders Linux chargés depuis {lin_res}")
-        else:
-            print(f"[WARN] Aucun shader Linux trouvé dans {lin_res}")
+        lin_ube = os.path.join(linux_ref_data, "Resources", "unity_builtin_extra")
+        linux_res_shaders = load_linux_shaders(lin_res)
+        linux_ube_shaders = load_linux_shaders(lin_ube)
+        all_ref = {**linux_ube_shaders, **linux_res_shaders}
+        if all_ref:
+            print(
+                f"[INFO] Shaders Linux chargés depuis {linux_ref_data} : "
+                f"{len(linux_res_shaders)} (resources.assets) + {len(linux_ube_shaders)} (unity_builtin_extra)"
+            )
+    else:
+        all_ref = {}
 
     files = sorted(f for f in glob.glob(os.path.join(data_dir, "*")) if is_serialized_asset(f))
     ube_path = os.path.join(data_dir, "Resources", "unity_builtin_extra")
@@ -58,7 +83,9 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
     if not files:
         raise SystemExit(f"Aucun fichier Unity sérialisé trouvé dans {data_dir}")
 
-    shaders_replaced = 0
+    shaders_replaced_res = 0
+    shaders_replaced_ube = 0
+
     for f in files:
         base = os.path.basename(f)
         env = UnityPy.load(f)
@@ -72,7 +99,7 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
                     obj.save_typetree(d)
                 elif obj.type.name == "PlayerSettings":
                     d = obj.read_typetree()
-                    d["fullscreenMode"] = 3  # Windowed (évite crash RandR NVIDIA)
+                    d["fullscreenMode"] = 3
                     d["defaultIsNativeResolution"] = 0
                     d["defaultScreenWidth"] = 1280
                     d["defaultScreenHeight"] = 720
@@ -88,28 +115,27 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
                         d["m_ExecutionOrder"] = -100
                         obj.save_typetree(d)
 
-        elif base == "resources.assets" and linux_shaders:
-            for obj in env.objects:
-                if obj.type.name == "Shader":
-                    d = obj.read_typetree()
-                    name = d.get("m_ParsedForm", {}).get("m_Name") or d.get("m_Name")
-                    if name in linux_shaders:
-                        obj.save_typetree(linux_shaders[name])
-                        shaders_replaced += 1
+        elif base == "resources.assets" and all_ref:
+            shaders_replaced_res = replace_shaders_in_env(env, all_ref)
+
+        elif base == "unity_builtin_extra" and all_ref:
+            shaders_replaced_ube = replace_shaders_in_env(env, all_ref)
 
         data = env.file.save()
         with open(f, "wb") as fp:
             fp.write(data)
 
-    # Vérification rapide post-écriture
     ggm_check = UnityPy.load(os.path.join(data_dir, "globalgamemanagers"))
     assert ggm_check.file.target_platform == LINUX64_PLATFORM, "target_platform non appliqué"
     print(f"[OK] {len(files)} fichiers sérialisés convertis vers StandaloneLinux64 (24).")
-    print("[OK] globalgamemanagers configuré en OpenGLCore + mode fenêtré 1280x720.")
-    if shaders_replaced:
-        print(f"[OK] {shaders_replaced} shaders TextMeshPro convertis pour Linux OpenGLCore.")
+    print("[OK] globalgamemanagers configuré en OpenGLCore + fenêtré 1280x720 + MT=False.")
+    if shaders_replaced_res or shaders_replaced_ube:
+        print(
+            f"[OK] Shaders convertis pour Linux OpenGLCore : "
+            f"{shaders_replaced_res} dans resources.assets, {shaders_replaced_ube} dans unity_builtin_extra."
+        )
     else:
-        print("[INFO] Shaders TextMeshPro conservés (fournissez --linux-ref-data si le texte apparaît rose).")
+        print("[INFO] Aucun shader Linux transféré (fournissez --linux-ref-data).")
 
 
 def main() -> None:

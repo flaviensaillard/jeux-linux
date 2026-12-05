@@ -62,18 +62,17 @@ OUT_REAL="$(readlink -f "$OUT_DIR" 2>/dev/null || echo "$OUT_DIR")"
 if [[ -z "$LINUX_REF" ]]; then
   for search_root in "$HOME/Téléchargements" "$HOME/Downloads" "$HOME/Games" "$HOME/Jeux" "$HOME/Bureau" "$HOME/Desktop"; do
     [[ -d "$search_root" ]] || continue
-    while IFS= read -r so_file; do
-      cand_dir="$(dirname "$so_file")"
+    while IFS= read -r res_file; do
+      data_cand="$(dirname "$res_file")"
+      cand_dir="$(dirname "$data_cand")"
       cand_real="$(readlink -f "$cand_dir" 2>/dev/null || echo "$cand_dir")"
-      if [[ "$cand_real" != "$OUT_REAL" && -d "$cand_dir" ]]; then
-        for d in "$cand_dir"/*_Data; do
-          if [[ -f "$d/resources.assets" ]]; then
-            LINUX_REF="$cand_dir"
-            break 2
-          fi
-        done
+      if [[ "$cand_real" != "$OUT_REAL" && "$data_cand" == *_Data ]]; then
+        if find "$cand_dir" -maxdepth 1 -type f -name "*.x86_64" | grep -q . || [[ -f "$cand_dir/UnityPlayer.so" ]]; then
+          LINUX_REF="$cand_dir"
+          break 2
+        fi
       fi
-    done < <(find "$search_root" -maxdepth 3 -type f -name "UnityPlayer.so" 2>/dev/null || true)
+    done < <(find "$search_root" -maxdepth 4 -type f -name "resources.assets" 2>/dev/null || true)
     [[ -n "$LINUX_REF" ]] && break
   done
 fi
@@ -282,11 +281,6 @@ PYEOF
   fi
   echo "  -> Resources Linux installées :"
   ls -lh "$TARGET_DATA/Resources/"
-fi
-
-if [[ -n "$LINUX_REF_DATA" && -f "$LINUX_REF_DATA/Resources/unity_builtin_extra" ]]; then
-  cp -a "$LINUX_REF_DATA/Resources/unity_builtin_extra" "$TARGET_DATA/Resources/unity_builtin_extra"
-  echo "  -> unity_builtin_extra Linux copié depuis $LINUX_REF_DATA/Resources/"
 fi
 
 chmod +x "$OUT_DIR/${APP_NAME}.x86_64"
