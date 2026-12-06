@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.4")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.5")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1118,11 +1118,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             object sprite = createSprite.Invoke(null, new object[] { texture, rect, pivot, 100f });
             PropertyInfo imageSprite = __args[2].GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
             if (sprite == null || imageSprite == null || !imageSprite.CanWrite) return true;
-            imageSprite.SetValue(__args[2], sprite, null);
 
-            if (imagePath.IndexOf("/Elsa Jean/", StringComparison.OrdinalIgnoreCase) >= 0 && _instance != null)
-                _instance.Logger.LogInfo("Portrait Elsa Jean chargé depuis le fichier local : " + Path.GetFileName(imagePath));
-            __result = new CompletedEnumerator();
+            // RegisterGirl can start many portrait coroutines that share the same
+            // temporary Image. Assign only when Unity advances this yielded
+            // enumerator, so each outer coroutine stores its own sprite first.
+            __result = new ApplyLocalSpriteEnumerator(__args[2], imageSprite, sprite, imagePath);
             return false;
         }
         catch (Exception e)
@@ -1140,10 +1140,41 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         return "/" + Uri.UnescapeDataString(path);
     }
 
-    private sealed class CompletedEnumerator : IEnumerator
+    private sealed class ApplyLocalSpriteEnumerator : IEnumerator
     {
+        private readonly object _image;
+        private readonly PropertyInfo _spriteProperty;
+        private readonly object _sprite;
+        private readonly string _imagePath;
+        private bool _applied;
+
+        public ApplyLocalSpriteEnumerator(object image, PropertyInfo spriteProperty, object sprite, string imagePath)
+        {
+            _image = image;
+            _spriteProperty = spriteProperty;
+            _sprite = sprite;
+            _imagePath = imagePath;
+        }
+
         public object Current { get { return null; } }
-        public bool MoveNext() { return false; }
+
+        public bool MoveNext()
+        {
+            if (_applied) return false;
+            _applied = true;
+            try
+            {
+                _spriteProperty.SetValue(_image, _sprite, null);
+                if (_imagePath.IndexOf("/Elsa Jean/", StringComparison.OrdinalIgnoreCase) >= 0 && _instance != null)
+                    _instance.Logger.LogInfo("Portrait Elsa Jean chargé depuis le fichier local : " + Path.GetFileName(_imagePath));
+            }
+            catch (Exception e)
+            {
+                if (_instance != null) _instance.Logger.LogWarning("Application du portrait local impossible : " + e.GetType().Name);
+            }
+            return false;
+        }
+
         public void Reset() { }
     }
 
