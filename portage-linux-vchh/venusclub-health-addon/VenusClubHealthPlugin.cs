@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.10")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.12")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -22,6 +22,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> LoggedLocalPortraits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Random Rng = new Random();
+    private static DateTime _nextPlanningCardRefreshUtc = DateTime.MinValue;
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
     private readonly List<BabyRecord> _babies = new List<BabyRecord>();
@@ -1101,6 +1102,18 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 ApplyPatch(harmony, patchMethod, hmCtor, videoUrlSetter, videoUrlPrefix, true);
                 Logger.LogInfo("Normalisation des URL vidéo locales Linux activée.");
             }
+            MethodInfo videoErrorCallback = videoPlayerType == null ? null : videoPlayerType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "InvokeErrorReceivedCallback_Internal" && m.GetParameters().Length == 2);
+            MethodInfo videoErrorPostfix = GetType().GetMethod("LogVideoPlaybackError", BindingFlags.NonPublic | BindingFlags.Static);
+            try
+            {
+                if (videoErrorCallback != null && videoErrorPostfix != null)
+                {
+                    ApplyPatch(harmony, patchMethod, hmCtor, videoErrorCallback, videoErrorPostfix, false);
+                    Logger.LogInfo("Journalisation des erreurs du décodeur vidéo activée.");
+                }
+            }
+            catch (Exception e) { Logger.LogWarning("Diagnostic du décodeur vidéo indisponible : " + e.GetType().Name); }
 
             try
             {
@@ -1134,6 +1147,24 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             {
                 ApplyPatch(harmony, patchMethod, hmCtor, staffPortraitLoader, staffPortraitPostfix, false);
                 Logger.LogInfo("Portrait local appliqué à la fiche du personnel après chargement natif.");
+            }
+
+            Type planningType = FindType("NewPlanningBehaviors, Assembly-CSharp");
+            if (planningType != null)
+            {
+                MethodInfo fillPlanningLists = planningType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .FirstOrDefault(m => m.Name == "FillLists" && m.GetParameters().Length == 0);
+                MethodInfo planningListPostfix = GetType().GetMethod("AfterPlanningListsFilled", BindingFlags.NonPublic | BindingFlags.Static);
+                if (fillPlanningLists != null && planningListPostfix != null)
+                {
+                    ApplyPatch(harmony, patchMethod, hmCtor, fillPlanningLists, planningListPostfix, false);
+                    Logger.LogInfo("Portraits girlpack appliqués aux vignettes Travail/Repos.");
+                }
+                MethodInfo planningUpdate = planningType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                    .FirstOrDefault(m => m.Name == "Update" && m.GetParameters().Length == 0);
+                MethodInfo planningUpdatePostfix = GetType().GetMethod("AfterPlanningUiUpdated", BindingFlags.NonPublic | BindingFlags.Static);
+                if (planningUpdate != null && planningUpdatePostfix != null)
+                    ApplyPatch(harmony, patchMethod, hmCtor, planningUpdate, planningUpdatePostfix, false);
             }
 
             Type clientType = FindType("Client, Assembly-CSharp");
@@ -1179,6 +1210,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 : raw;
             if (String.IsNullOrEmpty(path) || path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) < 0) return;
             path = ResolvePathCaseInsensitive(path.Replace('\\', '/')) ?? path.Replace('\\', '/');
+            if (!String.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase))
+            {
+                string mp4Sibling = ResolvePathCaseInsensitive(Path.ChangeExtension(path, ".mp4"));
+                if (!String.IsNullOrEmpty(mp4Sibling) && File.Exists(mp4Sibling)) path = mp4Sibling;
+            }
             if (!File.Exists(path))
             {
                 if (_instance != null && LoggedGalleryMediaPaths.Add("missing:" + path))
@@ -1197,6 +1233,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
     }
 
+    private static void LogVideoPlaybackError(object __0, string __1)
+    {
+        if (_instance == null) return;
+        string url = Convert.ToString(GetMember(__0, "url"), CultureInfo.InvariantCulture);
+        _instance.Logger.LogWarning("Échec du décodeur vidéo Unity : " + (String.IsNullOrEmpty(url) ? "URL inconnue" : url) +
+            " — " + (__1 ?? "erreur sans détail"));
+    }
+
     private static void SortAndFilterGirlpackVideos(ref FileInfo[] __result, DirectoryInfo __instance)
     {
         if (Path.DirectorySeparatorChar != '/' || __result == null || __instance == null) return;
@@ -1206,6 +1250,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string[] supportedExtensions = { ".mp4", ".m4v", ".mov", ".webm", ".ogv", ".ogg", ".avi", ".mpg", ".mpeg", ".wmv", ".mkv", ".flv", ".3gp" };
         __result = __result
             .Where(f => f != null && supportedExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
+            .Where(f => String.Equals(f.Extension, ".mp4", StringComparison.OrdinalIgnoreCase) ||
+                String.IsNullOrEmpty(ResolvePathCaseInsensitive(Path.ChangeExtension(f.FullName, ".mp4"))))
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(f => f.Name, StringComparer.Ordinal)
             .ToArray();
@@ -1393,6 +1439,22 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             FieldInfo portraitField = __instance.GetType().GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             if (portraitField != null && portraitField.FieldType.IsInstanceOfType(sprite))
                 portraitField.SetValue(__instance, sprite);
+            if (methodName == "SetPortrait")
+            {
+                string closeupPath = null;
+                foreach (string packFolder in packFolders)
+                {
+                    string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
+                    closeupPath = new[] { "portrait_small.jpg", "portrait_small.png" }
+                        .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
+                        .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
+                    if (closeupPath != null) break;
+                }
+                object closeupSprite = closeupPath == null ? sprite : CreateLocalSprite(closeupPath);
+                FieldInfo closeupField = __instance.GetType().GetField("closeupPortrait", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                if (closeupSprite != null && closeupField != null && closeupField.FieldType.IsInstanceOfType(closeupSprite))
+                    closeupField.SetValue(__instance, closeupSprite);
+            }
             if (imageStem == "portrait" && _instance != null && LoggedLocalPortraits.Add(folderName))
                 _instance.Logger.LogInfo("Portrait local associé à " + (String.IsNullOrEmpty(girlName) ? folderName : girlName) +
                     " depuis : " + imagePath);
@@ -1401,6 +1463,89 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             if (_instance != null) _instance.Logger.LogWarning("Association du portrait girlpack impossible : " + e.GetType().Name);
         }
+    }
+
+    private static void AfterPlanningListsFilled(object __instance)
+    {
+        if (__instance == null) return;
+        try
+        {
+            Type handlerType = FindType("NewPlanningDragHandler, Assembly-CSharp");
+            Type girlComponentType = FindType("NewPlanningGirl, Assembly-CSharp");
+            if (handlerType == null || girlComponentType == null) return;
+            foreach (string listName in new[] { "workListContent", "restListContent" })
+            {
+                object content = GetMember(__instance, listName);
+                Array handlers = GetComponentsInChildren(content, handlerType);
+                if (handlers == null) continue;
+                foreach (object handler in handlers)
+                {
+                    object gameObject = GetMember(handler, "gameObject");
+                    object girlComponent = GetComponent(gameObject, girlComponentType);
+                    object girl = GetMember(girlComponent, "girl");
+                    object sprite = GetMember(girl, "closeupPortrait") ?? GetMember(girl, "portrait");
+                    object image = GetMember(handler, "girlImage");
+                    if (!SetImageSprite(image, sprite)) continue;
+                    string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
+                    if (_instance != null && !String.IsNullOrEmpty(name) && LoggedLocalPortraits.Add("planning:" + listName + ":" + name))
+                        _instance.Logger.LogInfo("Vignette " + listName + " associée à GirlClass : " + name);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogWarning("Vignettes Travail/Repos non corrigées : " + e.GetType().Name);
+        }
+    }
+
+    private static void AfterPlanningUiUpdated(object __instance)
+    {
+        if (__instance == null) return;
+        try
+        {
+            object girl = GetMember(__instance, "currentPlanningGirl");
+            object image = GetMember(__instance, "girlImage");
+            object sprite = GetMember(girl, "portrait");
+            SetImageSprite(image, sprite);
+            if (DateTime.UtcNow >= _nextPlanningCardRefreshUtc)
+            {
+                _nextPlanningCardRefreshUtc = DateTime.UtcNow.AddSeconds(2);
+                AfterPlanningListsFilled(__instance);
+            }
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogDebug("Portrait de la fiche planning non mis à jour : " + e.GetType().Name);
+        }
+    }
+
+    private static Array GetComponentsInChildren(object gameObject, Type componentType)
+    {
+        if (gameObject == null || componentType == null) return null;
+        MethodInfo method = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(m => m.Name == "GetComponentsInChildren" && m.GetParameters().Length == 2 &&
+                m.GetParameters()[0].ParameterType == typeof(Type) && m.GetParameters()[1].ParameterType == typeof(bool));
+        return method == null ? null : method.Invoke(gameObject, new object[] { componentType, true }) as Array;
+    }
+
+    private static object GetComponent(object gameObject, Type componentType)
+    {
+        if (gameObject == null || componentType == null) return null;
+        MethodInfo method = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(m => m.Name == "GetComponent" && m.GetParameters().Length == 1 &&
+                m.GetParameters()[0].ParameterType == typeof(Type));
+        return method == null ? null : method.Invoke(gameObject, new object[] { componentType });
+    }
+
+    private static bool SetImageSprite(object image, object sprite)
+    {
+        if (image == null || sprite == null) return false;
+        PropertyInfo property = image.GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
+        if (property == null || !property.CanWrite || !property.PropertyType.IsInstanceOfType(sprite)) return false;
+        object current = property.CanRead ? property.GetValue(image, null) : null;
+        if (ReferenceEquals(current, sprite) || (current != null && current.Equals(sprite))) return true;
+        property.SetValue(image, sprite, null);
+        return true;
     }
 
     private static void AfterStaffPortraitLoaded(object __instance)

@@ -2,12 +2,14 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.10 place le bouton d'accès avant
+Corrupted Academy). La version 1.7.12 place le bouton d'accès avant
 « Nobody », garde l'accès de secours visible lorsque le bouton natif est masqué,
-et associe les portraits de la fiche du personnel au sprite de la fille
-sélectionnée. Les chemins locaux des images et vidéos sont résolus sans tenir
-compte de la casse. La lecture vidéo conserve un chemin absolu Linux, et les
-fichiers non vidéo sont retirés des galeries avant un tri stable.
+et associe les portraits des fiches et des vignettes Travail/Repos aux sprites
+chargés depuis le girlpack correspondant. Les chemins locaux des images et
+vidéos sont résolus sans tenir compte de la casse. La lecture vidéo conserve
+un chemin absolu Linux; les fichiers non vidéo sont retirés des galeries et
+les choix sont triés de façon stable. Les vidéos WebM peuvent être converties
+en MP4 sans supprimer les originaux avec `../convert-girlpack-webm-linux.sh`.
 Le lanceur Linux principal la démarre automatiquement. Dans le club, le bouton natif « SANTÉ & FAMILLES » ouvre le
 panneau de gestion de l'extension. Si la scène
 native ne peut pas être modifiée, un accès IMGUI de secours est affiché. Le
@@ -84,6 +86,12 @@ Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
 
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
+
+Si certaines vidéos WebM restent illisibles par le décodeur Unity Linux,
+installe ffmpeg puis crée des copies MP4 à côté des fichiers originaux :
+  sudo apt install ffmpeg
+  ../convert-girlpack-webm-linux.sh /chemin/vers/VenusClub-Linux
+Le script conserve les WebM et ne remplace pas les MP4 déjà présents.
 
 Le SDK .NET 8 est requis uniquement pour une compilation locale. Sous Linux
 Mint, les scripts Bash et le lanceur Linux s'utilisent comme sur Ubuntu; entoure
