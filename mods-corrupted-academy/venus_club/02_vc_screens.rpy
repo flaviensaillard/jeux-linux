@@ -27,6 +27,19 @@ init -1 python:
         vc_act_close_club()
         renpy.store.vc_active_story = None
 
+    def vc_health_action(action, gid=None):
+        res = vc_ensure_state().clinic_action(action, gid)
+        vc_set_msg(res)
+
+    def vc_health_preference(gid, preference):
+        vc_set_msg(vc_ensure_state().toggle_health_preference(gid, preference))
+
+    def vc_health_theme(gid, theme):
+        vc_set_msg(vc_ensure_state().run_health_theme(gid, theme))
+
+    def vc_baby_care(baby_id):
+        vc_set_msg(vc_ensure_state().care_for_baby(baby_id))
+
     def vc_imp_image(name):
         mapping = {
             "New booths": "Modular_Booths_01",
@@ -135,6 +148,8 @@ screen vc_club_screen():
             $ hub_bg = vc_ui("messy-office-2", hub_bg)
         elif vc_tab == "broker":
             $ hub_bg = vc_ui("Crime_Office", hub_bg)
+        elif vc_tab == "health":
+            $ hub_bg = vc_ui("Office", hub_bg)
 
         if hub_bg:
             add hub_bg xysize (1920, 1080)
@@ -229,6 +244,7 @@ screen vc_club_screen():
                             ("office", "Bureau (Nicole)"),
                             ("broker", "Power Broker & Crime"),
                             ("investors", "Investisseurs"),
+                            ("health", "Santé & Familles"),
                             ("gallery", "Galerie Photos/Vidéos"),
                         ]
                         for tid, tlabel in nav_items:
@@ -286,6 +302,8 @@ screen vc_club_screen():
                             use vc_tab_broker(st, rec_girls)
                         elif vc_tab == "investors":
                             use vc_tab_investors(st)
+                        elif vc_tab == "health":
+                            use vc_tab_health(st, rec_girls)
                         elif vc_tab == "gallery":
                             use vc_tab_gallery(st, girls_list)
 
@@ -1318,6 +1336,146 @@ screen vc_tab_investors(st):
                                 text_size 16
                                 text_color "#ffffff"
                                 action Function(vc_act_activate_investor, inv["id"])
+
+screen vc_tab_health(st, rec_girls):
+    text "SANTÉ, MATERNITÉ & FAMILLES" size 28 bold True color "#f9a8d4"
+    text "Les suivis médicaux et thèmes de campagne sont facultatifs ; chaque thème requiert l'accord explicite de la fille concernée." size 15 color "#cbd5e1"
+    hbox:
+        spacing 10
+        textbutton ("Ouvrir la clinique ($1 500)" if not st.clinic_level else "Clinique ouverte"):
+            background Solid("#0f766e")
+            hover_background Solid("#14b8a6")
+            padding (12, 8)
+            text_size 15
+            text_color "#ffffff"
+            action Function(vc_health_action, "clinic")
+        if st.clinic_level:
+            textbutton ("Prévention : ON" if st.contraception_active else "Activer prévention"):
+                background Solid("#2563eb")
+                hover_background Solid("#3b82f6")
+                padding (12, 8)
+                text_size 15
+                text_color "#ffffff"
+                action Function(vc_health_action, "contraception")
+        textbutton ("Ouvrir la crèche ($2 500)" if not st.nursery_level else "Crèche ouverte"):
+            background Solid("#7e22ce")
+            hover_background Solid("#9333ea")
+            padding (12, 8)
+            text_size 15
+            text_color "#ffffff"
+            action Function(vc_health_action, "nursery")
+
+    viewport:
+        xsize 1490
+        ysize 755
+        clipping True
+        scrollbars "vertical"
+        vbox:
+            spacing 10
+            if st.babies:
+                text "CRÈCHE — [len(st.babies)] bébé(s)" size 21 bold True color "#fde68a"
+                for baby in st.babies:
+                    frame:
+                        background Solid("#2b1c35EE")
+                        xsize 1450
+                        padding (10, 8)
+                        hbox:
+                            spacing 14
+                            text "[vc_safe_txt(baby['name'])] · [baby['days_old']] jour(s) · Santé : [baby['health']]/100" size 17 color "#ffffff" yalign 0.5
+                            textbutton ("Soins du jour ($50)" if st.nursery_level else "Soins du jour ($100)"):
+                                background Solid("#0f766e")
+                                hover_background Solid("#14b8a6")
+                                padding (10, 6)
+                                text_size 14
+                                text_color "#ffffff"
+                                action Function(vc_baby_care, baby['id'])
+            text "SUIVI DES FILLES RECRUTÉES" size 21 bold True color "#f9a8d4"
+            for g in rec_girls:
+                $ preg_state = (f"Grossesse : jour {g.pregnancy_days}/7" if g.pregnancy_days > 0 else (f"Post-partum : {g.postpartum_days} jour(s) de repos" if g.postpartum_days > 0 else "Pas de grossesse en cours"))
+                $ sti_state = (", ".join(g.sti_infections) if g.sti_tested and g.sti_infections else ("aucune infection détectée" if g.sti_tested else "dépistage à jour"))
+                frame:
+                    background Solid("#1b0e2eEE")
+                    xsize 1450
+                    padding (12, 10)
+                    vbox:
+                        spacing 6
+                        text "[vc_safe_txt(g.name)] — [preg_state] | Allaitement : [g.lactation_days] jour(s) restant(s) | IST : [sti_state]" size 16 bold True color "#ffffff"
+                        text "Fertilité : [ 'activée' if g.fertility_enabled else 'désactivée' ] · Congé maternité : [ 'oui' if g.maternity_leave else 'non' ] · Suivis prénataux : [getattr(g, 'prenatal_visits', 0)]" size 14 color "#cbd5e1"
+                        hbox:
+                            box_wrap True
+                            spacing 6
+                            if st.clinic_level:
+                                textbutton "Dépister ($100)":
+                                    background Solid("#1d4ed8")
+                                    padding (8, 5)
+                                    text_size 13
+                                    text_color "#ffffff"
+                                    action Function(vc_health_action, "test", g.id)
+                                if g.sti_tested and g.sti_infections:
+                                    textbutton "Traiter ($[350 * len(g.sti_infections)])":
+                                        background Solid("#15803d")
+                                        padding (8, 5)
+                                        text_size 13
+                                        text_color "#ffffff"
+                                        action Function(vc_health_action, "treat", g.id)
+                                if g.pregnancy_days > 0:
+                                    textbutton "Suivi prénatal ($200)":
+                                        background Solid("#7e22ce")
+                                        padding (8, 5)
+                                        text_size 13
+                                        text_color "#ffffff"
+                                        action Function(vc_health_action, "prenatal", g.id)
+                            textbutton ("Fertilité : ON" if g.fertility_enabled else "Activer suivi fertilité"):
+                                background Solid("#9a3412")
+                                padding (8, 5)
+                                text_size 13
+                                text_color "#ffffff"
+                                action Function(vc_health_preference, g.id, "fertility")
+                            textbutton ("Fétichisme grossesse : ON" if g.pregnancy_theme_opt_in else "Opt-in fétichisme grossesse"):
+                                background Solid("#be185d")
+                                padding (8, 5)
+                                text_size 13
+                                text_color "#ffffff"
+                                action Function(vc_health_preference, g.id, "pregnancy_theme")
+                            textbutton ("Fétichisme lactation : ON" if g.lactation_theme_opt_in else "Opt-in fétichisme lactation"):
+                                background Solid("#be185d")
+                                padding (8, 5)
+                                text_size 13
+                                text_color "#ffffff"
+                                action Function(vc_health_preference, g.id, "lactation_theme")
+                            textbutton ("Fétichisme post-accouchement : ON" if g.postpartum_theme_opt_in else "Opt-in fétichisme post-accouchement"):
+                                background Solid("#be185d")
+                                padding (8, 5)
+                                text_size 13
+                                text_color "#ffffff"
+                                action Function(vc_health_preference, g.id, "postpartum_theme")
+                        hbox:
+                            spacing 6
+                            if g.pregnancy_days > 0 and g.pregnancy_theme_opt_in:
+                                textbutton "Campagne grossesse ($150)":
+                                    background Solid("#7e22ce")
+                                    padding (8, 5)
+                                    text_size 13
+                                    text_color "#ffffff"
+                                    action Function(vc_health_theme, g.id, "pregnancy")
+                            if g.lactation_days > 0 and g.lactation_theme_opt_in:
+                                textbutton "Campagne lactation ($150)":
+                                    background Solid("#7e22ce")
+                                    padding (8, 5)
+                                    text_size 13
+                                    text_color "#ffffff"
+                                    action Function(vc_health_theme, g.id, "lactation")
+                            if g.postpartum_days > 0 and g.postpartum_theme_opt_in:
+                                textbutton "Campagne post-partum ($150)":
+                                    background Solid("#7e22ce")
+                                    padding (8, 5)
+                                    text_size 13
+                                    text_color "#ffffff"
+                                    action Function(vc_health_theme, g.id, "postpartum")
+            if st.health_log:
+                text "NOTES DE SANTÉ" size 19 bold True color "#fde68a"
+                for note in st.health_log[:8]:
+                    text "• [vc_safe_txt(note)]" size 14 color "#cbd5e1"
 
 screen vc_tab_gallery(st, girls_list):
     python:
