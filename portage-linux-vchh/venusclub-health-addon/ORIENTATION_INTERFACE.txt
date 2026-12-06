@@ -33,6 +33,9 @@ Intégration visuelle du plugin :
   Unity, sans embarquer ni redistribuer les fichiers du jeu;
 - icônes maison PNG transparentes (grossesse, contraception, cocktail lacté,
   collecte par tire-lait), intégrées comme ressources dans la DLL;
+- onglet MENU DE TRICHE avec ajouts et plafonds de ressources (argent,
+  réputation, influence, connexions, points de Nicole) utilisant les membres
+  statiques natifs de `GMClubData` quand ils sont disponibles;
 - boutons de l'extension utilisant les textures magenta, vertes et argentées du
   jeu lorsqu'elles sont disponibles, avec repli sur le style IMGUI standard.
 

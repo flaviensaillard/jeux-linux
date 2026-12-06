@@ -57,6 +57,15 @@ Bébés et compteurs
 - La clinique fournit le dépistage et le traitement d'IST ainsi qu'une prévention
   générale. Ces événements sont une mécanique fictive de jeu, pas un avis médical.
 
+Menu de triche
+--------------
+Le bouton « MENU DE TRICHE » du panneau donne des ajouts immédiats à la caisse,
+à la réputation, à l'influence, aux connexions et aux points de Nicole. Chaque
+ressource propose des incréments et une valeur maximale prédéfinie. Les actions
+utilisent les méthodes natives de l'économie du jeu lorsque disponibles; elles
+ne rendent pas les achats gratuits. Fais une sauvegarde normale du jeu après
+usage si tu veux conserver ces modifications.
+
 Installation
 ------------
 Le portage `creer-version-linux.sh` installe le plugin compilé depuis

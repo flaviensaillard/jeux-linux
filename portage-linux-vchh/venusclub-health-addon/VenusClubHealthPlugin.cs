@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.6.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -40,6 +40,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool _prevention;
     private bool _nursery;
     private bool _windowOpen;
+    private bool _cheatMenuOpen;
     private object _nativeHealthEntryButton;
     private object _nativeHealthEntryOwner;
     private bool _nativeHealthEntryWarningLogged;
@@ -147,13 +148,22 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             int sh = ScreenDimension("height", 720);
             float x = Math.Max(12, (sw - 900) / 2f);
             float y = Math.Max(12, (sh - 650) / 2f);
-            Box(x, y, 900, 650, "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
+            Box(x, y, 900, 650, _cheatMenuOpen ? "VENUS'S CLUB  ·  MENU DE TRICHE" : "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
             if (Button(x + 716, y + 5, 164, 28, "FERMER · SANTÉ")) _windowOpen = false;
-            Label(x + 22, y + 38, 850, 24, "Suivi médical fictif · Les préférences fétichistes restent désactivées jusqu'à l'accord explicite de chaque fille.");
+            if (Button(x + 22, y + 38, 180, 28, "SANTÉ & FAMILLES")) _cheatMenuOpen = false;
+            if (Button(x + 212, y + 38, 170, 28, "MENU DE TRICHE")) _cheatMenuOpen = true;
 
-            DrawGlobalButtons(x, y);
-            DrawGirlPanel(x, y);
-            DrawBabyPanel(x, y);
+            if (_cheatMenuOpen)
+            {
+                DrawCheatPanel(x, y);
+            }
+            else
+            {
+                Label(x + 392, y + 41, 490, 22, "Les choix médicaux et de collecte restent sous contrôle du joueur.");
+                DrawGlobalButtons(x, y);
+                DrawGirlPanel(x, y);
+                DrawBabyPanel(x, y);
+            }
             DrawLog(x, y);
             if (!String.IsNullOrEmpty(_notice))
                 Label(x + 22, y + 620, 850, 22, _notice);
@@ -164,6 +174,121 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             Logger.LogError("Interface santé: " + e.Message);
         }
+    }
+
+    private void DrawCheatPanel(float x, float y)
+    {
+        float top = y + 72;
+        Box(x + 22, top, 856, 516, "TRICHES DE CLUB · MODIFICATION IMMÉDIATE DES RESSOURCES");
+        Label(x + 44, top + 38, 800, 24, "Les valeurs ciblées sont élevées volontairement; sauvegarde normalement depuis le jeu après tes changements.");
+        object data = ClubData();
+        int row = (int)top + 74;
+        DrawCheatResourceRow(x, row, "ARGENT DU CLUB · $" + FormatGameNumber(data, "money"),
+            new[] { "+ $1 000", "+ $10 000", "+ $100 000", "MAX · $999 999 999" });
+        row += 78;
+        DrawCheatResourceRow(x, row, "RÉPUTATION · " + FormatGameNumber(data, "reputation"),
+            new[] { "+ 100", "+ 1 000", "MAX · 10 000" });
+        row += 78;
+        DrawCheatResourceRow(x, row, "INFLUENCE · " + FormatGameNumber(data, "influence"),
+            new[] { "+ 100", "+ 1 000", "MAX · 10 000" });
+        row += 78;
+        DrawCheatResourceRow(x, row, "CONNEXIONS · " + FormatGameNumber(data, "connection"),
+            new[] { "+ 100", "+ 1 000", "MAX · 10 000" });
+        row += 78;
+        object assistantData = GetStaticMember(FindType("StaticAssistantData, Assembly-CSharp"), "data");
+        DrawCheatResourceRow(x, row, "POINTS DE NICOLE · " + FormatGameNumber(assistantData, "assistantPoints"),
+            new[] { "+ 100", "+ 1 000", "MAX · 100 000" });
+        Label(x + 44, top + 474, 800, 24, "Les achats normaux ne sont pas modifiés; ces boutons ajoutent uniquement les ressources choisies.");
+    }
+
+    private void DrawCheatResourceRow(float x, int y, string label, string[] actions)
+    {
+        Label(x + 44, y + 5, 255, 28, label);
+        string[] buttons = actions;
+        float[] widths = buttons.Length == 4 ? new[] { 112f, 112f, 112f, 170f } : new[] { 145f, 145f, 190f };
+        float bx = x + 310;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            float width = widths[i];
+            if (Button(bx, y, width, 36, buttons[i])) ApplyCheatAction(label, i);
+            bx += width + 10;
+        }
+    }
+
+    private void ApplyCheatAction(string rowLabel, int actionIndex)
+    {
+        try
+        {
+            if (rowLabel.StartsWith("ARGENT", StringComparison.Ordinal))
+            {
+                if (actionIndex == 0) CheatAddMoney(1000);
+                else if (actionIndex == 1) CheatAddMoney(10000);
+                else if (actionIndex == 2) CheatAddMoney(100000);
+                else CheatSetMaxMoney();
+            }
+            else if (rowLabel.StartsWith("RÉPUTATION", StringComparison.Ordinal))
+                CheatGameStat("reputation", actionIndex < 2 ? "AddToReputation" : "SetReputation", actionIndex == 0 ? 100 : actionIndex == 1 ? 1000 : 10000);
+            else if (rowLabel.StartsWith("INFLUENCE", StringComparison.Ordinal))
+                CheatGameStat("influence", actionIndex < 2 ? "AddToInfluence" : "SetInfluence", actionIndex == 0 ? 100 : actionIndex == 1 ? 1000 : 10000);
+            else if (rowLabel.StartsWith("CONNEXIONS", StringComparison.Ordinal))
+                CheatGameStat("connection", actionIndex < 2 ? "AddToConnection" : "SetConnection", actionIndex == 0 ? 100 : actionIndex == 1 ? 1000 : 10000);
+            else if (rowLabel.StartsWith("POINTS DE NICOLE", StringComparison.Ordinal))
+                CheatAssistantPoints(actionIndex == 0 ? 100 : actionIndex == 1 ? 1000 : 100000, actionIndex == 2);
+        }
+        catch (Exception e)
+        {
+            Logger.LogWarning("Triche non appliquée : " + e.Message);
+            _notice = "Le jeu n'a pas accepté cette modification; vérifie le journal BepInEx.";
+        }
+    }
+
+    private void CheatAddMoney(int amount)
+    {
+        object data = ClubData();
+        if (data == null) { _notice = "Données du club indisponibles."; return; }
+        int current = ReadInt(data, "money", 0);
+        if (current > Int32.MaxValue - amount) amount = Int32.MaxValue - current;
+        if (amount <= 0) { _notice = "La caisse est déjà au plafond numérique."; return; }
+        if (!InvokeNumberMethod(data, "EarnMoney", amount)) { _notice = "La caisse du jeu est indisponible."; return; }
+        _notice = "Triche : +$" + amount.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) + " ajoutés à la caisse.";
+        AddLog(_notice);
+    }
+
+    private void CheatSetMaxMoney()
+    {
+        int target = 999999999;
+        int current = ReadInt(ClubData(), "money", 0);
+        if (current >= target) { _notice = "La caisse est déjà au plafond de triche."; return; }
+        CheatAddMoney(target - current);
+        _notice = "Triche : caisse réglée à $999 999 999.";
+        AddLog(_notice);
+    }
+
+    private void CheatGameStat(string member, string method, int amount)
+    {
+        object data = ClubData();
+        if (data == null) { _notice = "Données du club indisponibles."; return; }
+        if (!InvokeNumberMethod(data, method, amount)) { _notice = "La ressource « " + member + " » n'est pas exposée par cette version du jeu."; return; }
+        _notice = "Triche : " + member + " modifié (" + FormatGameNumber(data, member) + ").";
+        AddLog(_notice);
+    }
+
+    private void CheatAssistantPoints(int amount, bool setMaximum)
+    {
+        object data = GetStaticMember(FindType("StaticAssistantData, Assembly-CSharp"), "data");
+        if (data == null) { _notice = "Données de Nicole indisponibles."; return; }
+        if (setMaximum) WriteMember(data, "assistantPoints", 100000);
+        else AddAssistantPoints(amount);
+        _notice = "Triche : points de Nicole réglés à " + FormatGameNumber(data, "assistantPoints") + ".";
+        AddLog(_notice);
+    }
+
+    private static string FormatGameNumber(object target, string member)
+    {
+        object value = GetMember(target, member);
+        if (value == null) return "—";
+        try { return Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("N0", CultureInfo.GetCultureInfo("fr-FR")); }
+        catch { return Convert.ToString(value, CultureInfo.InvariantCulture); }
     }
 
     private void DrawGlobalButtons(float x, float y)
@@ -562,11 +687,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (data == null) { _notice = "Données du club indisponibles, vente annulée."; return; }
         try
         {
-            MethodInfo earn = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            MethodInfo earn = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
                 .FirstOrDefault(m => m.Name == "EarnMoney" && m.GetParameters().Length == 1);
             if (earn == null) { _notice = "Le système de caisse du jeu est indisponible, stock conservé."; return; }
             object amount = Convert.ChangeType(180, earn.GetParameters()[0].ParameterType, CultureInfo.InvariantCulture);
-            earn.Invoke(data, new[] { amount });
+            earn.Invoke(earn.IsStatic ? null : data, new[] { amount });
             _milkStock--;
             _milkCocktailsSold++;
             _milkRevenue += 180;
@@ -985,7 +1110,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (available >= 0 && available < amount) return false;
         try
         {
-            MethodInfo method = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            MethodInfo method = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
                 .FirstOrDefault(m => m.Name == "SpendMoney" && m.GetParameters().Length == 1);
             if (method == null)
             {
@@ -995,7 +1120,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             Type parameterType = method.GetParameters()[0].ParameterType;
             object arg = Convert.ChangeType(amount, parameterType, CultureInfo.InvariantCulture);
-            object result = method.Invoke(data, new[] { arg });
+            object result = method.Invoke(method.IsStatic ? null : data, new[] { arg });
             return !(result is bool) || (bool)result;
         }
         catch (Exception e) { Logger.LogWarning("Paiement impossible : " + e.Message); return false; }
@@ -1043,22 +1168,33 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static object GetMember(object target, string name)
     {
         if (target == null) return null;
-        Type t = target.GetType();
-        FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-        if (f != null) return f.GetValue(target);
-        PropertyInfo p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-        if (p != null) return p.GetValue(target, null);
-        return null;
+        Type t = target as Type ?? target.GetType();
+        bool staticOnly = target is Type;
+        BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | (staticOnly ? BindingFlags.Static : BindingFlags.Instance);
+        FieldInfo f = t.GetField(name, flags);
+        if (f == null && !staticOnly) f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (f != null) return f.GetValue(f.IsStatic ? null : target);
+        PropertyInfo p = t.GetProperty(name, flags);
+        if (p == null && !staticOnly) p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (p == null) return null;
+        MethodInfo accessor = p.GetGetMethod(true);
+        if (accessor == null) return null;
+        return p.GetValue(accessor.IsStatic ? null : target, null);
     }
 
     private static void WriteMember(object target, string name, object value)
     {
         if (target == null) return;
-        Type t = target.GetType();
-        FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-        if (f != null) { f.SetValue(target, Convert.ChangeType(value, f.FieldType, CultureInfo.InvariantCulture)); return; }
-        PropertyInfo p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-        if (p != null && p.CanWrite) p.SetValue(target, Convert.ChangeType(value, p.PropertyType, CultureInfo.InvariantCulture), null);
+        Type t = target as Type ?? target.GetType();
+        bool staticOnly = target is Type;
+        BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | (staticOnly ? BindingFlags.Static : BindingFlags.Instance);
+        FieldInfo f = t.GetField(name, flags);
+        if (f == null && !staticOnly) f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (f != null) { f.SetValue(f.IsStatic ? null : target, Convert.ChangeType(value, f.FieldType, CultureInfo.InvariantCulture)); return; }
+        PropertyInfo p = t.GetProperty(name, flags);
+        if (p == null && !staticOnly) p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        MethodInfo setter = p == null ? null : p.GetSetMethod(true);
+        if (setter != null) p.SetValue(setter.IsStatic ? null : target, Convert.ChangeType(value, p.PropertyType, CultureInfo.InvariantCulture), null);
     }
 
     private static int ReadInt(object target, string name, int fallback)
@@ -1086,14 +1222,15 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         return null;
     }
 
-    private void InvokeNumberMethod(object target, string name, int amount)
+    private bool InvokeNumberMethod(object target, string name, int amount)
     {
-        if (target == null) return;
-        MethodInfo method = target.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        if (target == null) return false;
+        MethodInfo method = target.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
             .FirstOrDefault(m => m.Name == name && m.GetParameters().Length == 1);
-        if (method == null) return;
+        if (method == null) return false;
         object arg = Convert.ChangeType(amount, method.GetParameters()[0].ParameterType, CultureInfo.InvariantCulture);
-        method.Invoke(target, new[] { arg });
+        method.Invoke(method.IsStatic ? null : target, new[] { arg });
+        return true;
     }
 
     private void AddLog(string message)

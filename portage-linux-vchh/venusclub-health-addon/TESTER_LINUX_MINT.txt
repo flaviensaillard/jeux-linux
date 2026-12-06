@@ -46,7 +46,11 @@ lance `./Lancer_VenusClub_Linux_Vanilla.sh`.
 - Avec une portion en stock, appuie sur SERVIR · $180; vérifie que la caisse
   native du club augmente de $180 et que le stock baisse de un. Les compteurs
   de ventes et de recette restent enregistrés après redémarrage.
-- Quitte puis relance le jeu et vérifie que le stock et les choix sont conservés.
+- Ouvre MENU DE TRICHE et essaie un incrément puis MAX pour l'argent, la
+  réputation, l'influence, les connexions et les points de Nicole. Vérifie les
+  valeurs dans l'interface native du jeu, puis utilise sa sauvegarde normale.
+- Quitte puis relance le jeu et vérifie que le stock, les choix et les ressources
+  de triche sauvegardées sont conservés.
 
 La compilation CI et un smoke test simulé de l'installateur ne remplacent pas
 ces vérifications en jeu. Fais une copie de ta sauvegarde avant les essais. Pour
