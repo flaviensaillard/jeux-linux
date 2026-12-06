@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.8")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.9")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -19,6 +19,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static VenusClubHealthPlugin _instance;
     private static bool _loggedElsaPortraitUrlFix;
     private static readonly Dictionary<string, object> LocalPortraitSprites = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Random Rng = new Random();
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
@@ -878,7 +879,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             addListener.Invoke(clickEvent, new object[] { callback });
 
             if (!SetNativeEntryButtonText(clone, "SANTÉ & FAMILLES"))
-                throw new MissingMemberException("Texte TextMeshPro du bouton introuvable.");
+                throw new MissingMemberException("Composant texte Unity du bouton introuvable.");
             HideRecentRecruitIndicator(clone);
             _nativeHealthEntryOwner = club;
             _nativeHealthEntryButton = clone;
@@ -934,14 +935,16 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             MethodInfo getComponents = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "GetComponentsInChildren" && m.GetParameters().Length == 2 &&
                     m.GetParameters()[0].ParameterType == typeof(Type) && m.GetParameters()[1].ParameterType == typeof(bool));
-            Type tmpTextType = FindType("TMPro.TMP_Text, Unity.TextMeshPro");
-            Array components = getComponents == null || tmpTextType == null ? null :
-                getComponents.Invoke(gameObject, new object[] { tmpTextType, true }) as Array;
+            Type componentType = FindType("UnityEngine.Component, UnityEngine.CoreModule");
+            Array components = getComponents == null || componentType == null ? null :
+                getComponents.Invoke(gameObject, new object[] { componentType, true }) as Array;
             if (components == null) return false;
             foreach (object component in components)
             {
                 PropertyInfo textProperty = component.GetType().GetProperty("text", BindingFlags.Public | BindingFlags.Instance);
-                if (textProperty != null && textProperty.CanWrite) { textProperty.SetValue(component, text, null); return true; }
+                if (textProperty == null || !textProperty.CanWrite || textProperty.PropertyType != typeof(string)) continue;
+                textProperty.SetValue(component, text, null);
+                return true;
             }
         }
         catch (Exception e) { Logger.LogDebug("Texte natif du bouton non modifié : " + e.Message); }
@@ -1060,6 +1063,38 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             Logger.LogInfo("Correction du lien portrait/fille activée (" + portraitSetHooks + " setters). ");
 
+            Type galleryType = FindType("GalleryBehavior, Assembly-CSharp");
+            MethodInfo galleryPathPrefix = GetType().GetMethod("NormalizeGalleryDirectoryPath", BindingFlags.NonPublic | BindingFlags.Static);
+            MethodInfo fillVideoList = galleryType == null ? null : galleryType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "FillViewPortList" && m.GetParameters().Length == 4 && m.GetParameters()[1].ParameterType == typeof(string));
+            if (fillVideoList != null && galleryPathPrefix != null)
+            {
+                ApplyPatch(harmony, patchMethod, hmCtor, fillVideoList, galleryPathPrefix, true);
+                Logger.LogInfo("Normalisation des chemins des médias de galerie Linux activée.");
+            }
+
+            Type videoPlayerType = FindType("UnityEngine.Video.VideoPlayer, UnityEngine.VideoModule");
+            MethodInfo videoUrlSetter = videoPlayerType == null ? null : videoPlayerType.GetProperty("url", BindingFlags.Public | BindingFlags.Instance)?.GetSetMethod();
+            MethodInfo videoUrlPrefix = GetType().GetMethod("NormalizeLocalVideoUrl", BindingFlags.NonPublic | BindingFlags.Static);
+            if (videoUrlSetter != null && videoUrlPrefix != null)
+            {
+                ApplyPatch(harmony, patchMethod, hmCtor, videoUrlSetter, videoUrlPrefix, true);
+                Logger.LogInfo("Normalisation des URL vidéo locales Linux activée.");
+            }
+
+            try
+            {
+                Type directoryInfoType = typeof(DirectoryInfo);
+                MethodInfo getFiles = directoryInfoType.GetMethod("GetFiles", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+                MethodInfo videoFilesPostfix = GetType().GetMethod("SortAndFilterGirlpackVideos", BindingFlags.NonPublic | BindingFlags.Static);
+                if (getFiles != null && videoFilesPostfix != null)
+                {
+                    ApplyPatch(harmony, patchMethod, hmCtor, getFiles, videoFilesPostfix, false);
+                    Logger.LogInfo("Nettoyage et tri déterministe des fichiers vidéo de girlpacks activés.");
+                }
+            }
+            catch (Exception e) { Logger.LogWarning("Tri des vidéos de galerie indisponible : " + e.GetType().Name); }
+
             MethodInfo listGuard = GetType().GetMethod("GuardGirlListIndexException", BindingFlags.NonPublic | BindingFlags.Static);
             int guardedGirlLists = 0;
             foreach (string typeName in new[] { "RecruitmentDisplay", "StaffDisplayBehaviors" })
@@ -1091,6 +1126,87 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
         }
         catch (Exception e) { Logger.LogWarning("Hooks Unity non installés : " + e.Message); }
+    }
+
+    private static void NormalizeGalleryDirectoryPath(ref string __1)
+    {
+        if (Path.DirectorySeparatorChar != '/' || String.IsNullOrEmpty(__1)) return;
+        string path = __1.Replace('\\', '/');
+        string resolved = ResolvePathCaseInsensitive(path);
+        if (!String.IsNullOrEmpty(resolved)) path = resolved;
+        __1 = path;
+        if (_instance != null && LoggedGalleryMediaPaths.Add(path))
+            _instance.Logger.LogInfo("Dossier média galerie : " + path + " (présent=" + Directory.Exists(path) + ").");
+    }
+
+    private static void NormalizeLocalVideoUrl(ref string __0)
+    {
+        if (Path.DirectorySeparatorChar != '/' || String.IsNullOrWhiteSpace(__0)) return;
+        try
+        {
+            string raw = __0.Trim();
+            string path = raw.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                ? LocalPathFromFileUrl(raw)
+                : raw;
+            if (String.IsNullOrEmpty(path) || path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) < 0) return;
+            path = ResolvePathCaseInsensitive(path.Replace('\\', '/')) ?? path.Replace('\\', '/');
+            if (!File.Exists(path))
+            {
+                if (_instance != null && LoggedGalleryMediaPaths.Add("missing:" + path))
+                    _instance.Logger.LogWarning("Fichier vidéo galerie introuvable : " + path);
+                return;
+            }
+            __0 = new Uri(Path.GetFullPath(path)).AbsoluteUri;
+            if (_instance != null && LoggedGalleryMediaPaths.Add("video:" + path))
+                _instance.Logger.LogInfo("Vidéo galerie locale : " + path);
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogWarning("Normalisation URL vidéo impossible : " + e.GetType().Name);
+        }
+    }
+
+    private static void SortAndFilterGirlpackVideos(ref FileInfo[] __result, DirectoryInfo __instance)
+    {
+        if (Path.DirectorySeparatorChar != '/' || __result == null || __instance == null) return;
+        string directory = __instance.FullName.Replace('\\', '/');
+        if (directory.IndexOf("/Girlpacks/", StringComparison.OrdinalIgnoreCase) < 0 ||
+            directory.IndexOf("/videos/", StringComparison.OrdinalIgnoreCase) < 0) return;
+        string[] supportedExtensions = { ".mp4", ".m4v", ".mov", ".webm", ".ogv", ".ogg", ".avi", ".mpg", ".mpeg", ".wmv", ".mkv", ".flv", ".3gp" };
+        __result = __result
+            .Where(f => f != null && supportedExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
+            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(f => f.Name, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string ResolvePathCaseInsensitive(string path)
+    {
+        if (String.IsNullOrWhiteSpace(path)) return null;
+        string normalized = path.Replace('\\', '/');
+        if (!Path.IsPathRooted(normalized)) return null;
+        string root = Path.GetPathRoot(normalized);
+        if (String.IsNullOrEmpty(root)) return null;
+        string current = root;
+        string remainder = normalized.Substring(root.Length).TrimStart('/');
+        foreach (string part in remainder.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == ".") continue;
+            if (part == "..") { current = Path.GetFullPath(Path.Combine(current, part)); continue; }
+            string exact = Path.Combine(current, part);
+            if (File.Exists(exact) || Directory.Exists(exact)) { current = exact; continue; }
+            if (!Directory.Exists(current)) return null;
+            string match;
+            try
+            {
+                match = Directory.EnumerateFileSystemEntries(current)
+                    .FirstOrDefault(entry => String.Equals(Path.GetFileName(entry), part, StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return null; }
+            if (match == null) return null;
+            current = match;
+        }
+        return File.Exists(current) || Directory.Exists(current) ? Path.GetFullPath(current) : null;
     }
 
     private static void ApplyPatch(object harmony, MethodInfo patch, ConstructorInfo hmCtor, MethodInfo method, MethodInfo hook, bool prefix)
@@ -1127,7 +1243,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string firstPath = LocalPathFromFileUrl(firstUrl);
         string secondPath = LocalPathFromFileUrl(secondUrl);
         if (!IsLocalGirlPortraitPath(firstPath) && !IsLocalGirlPortraitPath(secondPath)) return true;
-        string imagePath = new[] { firstPath, secondPath }.FirstOrDefault(p => IsLocalGirlPortraitPath(p) && File.Exists(p));
+        string imagePath = new[] { firstPath, secondPath }
+            .Where(IsLocalGirlPortraitPath)
+            .Select(ResolvePathCaseInsensitive)
+            .FirstOrDefault(p => !String.IsNullOrEmpty(p) && File.Exists(p));
         if (imagePath == null) return true;
 
         try
@@ -1224,7 +1343,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (String.IsNullOrEmpty(dataPath)) return;
             string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", folderName, "images"));
             string imagePath = new[] { imageStem + ".jpg", imageStem + ".png" }
-                .Select(name => Path.Combine(imagesPath, name)).FirstOrDefault(File.Exists);
+                .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
+                .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
             if (imagePath == null) return;
 
             object sprite = CreateLocalSprite(imagePath);
@@ -1247,7 +1367,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (String.IsNullOrEmpty(url) || !url.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) return null;
         string path = url.Substring("file:///".Length);
         while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
-        return "/" + Uri.UnescapeDataString(path);
+        path = "/" + Uri.UnescapeDataString(path).Replace('\\', '/');
+        return ResolvePathCaseInsensitive(path) ?? path;
     }
 
     private sealed class ApplyLocalSpriteEnumerator : IEnumerator
@@ -1300,10 +1421,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             // spaces/non-ASCII characters, which libcurl may reject.
             string path = __0.Substring("file:///".Length);
             while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
+            path = "/" + Uri.UnescapeDataString(path).Replace('\\', '/');
+            path = ResolvePathCaseInsensitive(path) ?? path;
             bool isElsaPortrait = path.IndexOf("Elsa Jean", StringComparison.OrdinalIgnoreCase) >= 0 &&
                                   path.IndexOf("portrait", StringComparison.OrdinalIgnoreCase) >= 0;
-            string[] segments = path.Split('/').Select(Uri.EscapeDataString).ToArray();
-            __0 = "file:///" + String.Join("/", segments);
+            __0 = new Uri(Path.GetFullPath(path)).AbsoluteUri;
             if (isElsaPortrait && !_loggedElsaPortraitUrlFix)
             {
                 _loggedElsaPortraitUrlFix = true;
