@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.1")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.2")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -17,6 +17,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private const int LactationLength = 7;
     private const string SaveFileName = "VenusClubHealth.sav";
     private static VenusClubHealthPlugin _instance;
+    private static bool _loggedElsaPortraitUrlFix;
     private static readonly Random Rng = new Random();
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
@@ -1070,8 +1071,15 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             // spaces/non-ASCII characters, which libcurl may reject.
             string path = __0.Substring("file:///".Length);
             while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
+            bool isElsaPortrait = path.IndexOf("Elsa Jean", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                  path.IndexOf("portrait", StringComparison.OrdinalIgnoreCase) >= 0;
             string[] segments = path.Split('/').Select(Uri.EscapeDataString).ToArray();
             __0 = "file:///" + String.Join("/", segments);
+            if (isElsaPortrait && !_loggedElsaPortraitUrlFix)
+            {
+                _loggedElsaPortraitUrlFix = true;
+                if (_instance != null) _instance.Logger.LogInfo("URL locale du portrait d'Elsa Jean normalisée pour Linux.");
+            }
         }
         catch { }
     }
@@ -1202,7 +1210,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         FieldInfo f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
         if (f != null) return f.GetValue(null);
         PropertyInfo p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-        return p == null ? null : p.GetValue(null, null);
+        if (p == null) return null;
+        try { return p.GetValue(null, null); }
+        catch { return null; }
     }
 
     private static object GetMember(object target, string name)
