@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.12")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.13")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -235,6 +235,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void ApplyCheatAction(string rowLabel, int actionIndex)
     {
+        Logger.LogInfo("Clic reçu dans le menu de triche : " + rowLabel + " (bouton " + (actionIndex + 1) + ").");
         try
         {
             if (rowLabel.StartsWith("ARGENT", StringComparison.Ordinal))
@@ -265,40 +266,81 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object data = ClubData();
         if (data == null) { _notice = "Données du club indisponibles."; return; }
         int current = ReadInt(data, "money", 0);
-        if (current > Int32.MaxValue - amount) amount = Int32.MaxValue - current;
-        if (amount <= 0) { _notice = "La caisse est déjà au plafond numérique."; return; }
-        if (!InvokeNumberMethod(data, "EarnMoney", amount)) { _notice = "La caisse du jeu est indisponible."; return; }
-        _notice = "Triche : +$" + amount.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) + " ajoutés à la caisse.";
+        if (amount <= 0 || current >= Int32.MaxValue) { _notice = "La caisse est déjà au plafond numérique."; return; }
+        int target = (int)Math.Min(Int32.MaxValue, (long)current + amount);
+        try { InvokeNumberMethod(data, "EarnMoney", target - current); }
+        catch (Exception e) { Logger.LogWarning("EarnMoney a échoué; application directe : " + e.GetType().Name); }
+        if (ReadInt(data, "money", current) < target)
+        {
+            try { WriteMember(data, "money", target); }
+            catch (Exception e) { Logger.LogWarning("Écriture directe de la caisse impossible : " + e.Message); }
+        }
+        int after = ReadInt(data, "money", current);
+        if (after < target)
+        {
+            Logger.LogWarning("Triche argent sans effet : valeur avant=" + current + ", cible=" + target + ", valeur après=" + after + ".");
+            _notice = "La caisse n'a pas pu être modifiée; consulte le journal BepInEx.";
+            return;
+        }
+        _notice = "Triche : caisse augmentée à $" + after.ToString("N0", CultureInfo.GetCultureInfo("fr-FR")) + ".";
         AddLog(_notice);
+        Logger.LogInfo(_notice);
     }
 
     private void CheatSetMaxMoney()
     {
-        int target = 999999999;
+        const int target = 999999999;
         int current = ReadInt(ClubData(), "money", 0);
         if (current >= target) { _notice = "La caisse est déjà au plafond de triche."; return; }
         CheatAddMoney(target - current);
+        if (ReadInt(ClubData(), "money", current) < target) return;
         _notice = "Triche : caisse réglée à $999 999 999.";
         AddLog(_notice);
+        Logger.LogInfo(_notice);
     }
 
     private void CheatGameStat(string member, string method, int amount)
     {
         object data = ClubData();
         if (data == null) { _notice = "Données du club indisponibles."; return; }
-        if (!InvokeNumberMethod(data, method, amount)) { _notice = "La ressource « " + member + " » n'est pas exposée par cette version du jeu."; return; }
-        _notice = "Triche : " + member + " modifié (" + FormatGameNumber(data, member) + ").";
+        double before = ReadNumber(data, member, 0d);
+        double target = method.StartsWith("Set", StringComparison.Ordinal)
+            ? amount
+            : Math.Min(Double.MaxValue, before + amount);
+        try { InvokeNumberMethod(data, method, amount); }
+        catch (Exception e) { Logger.LogWarning(method + " a échoué; application directe : " + e.GetType().Name); }
+        if (!NumbersEqual(ReadNumber(data, member, before), target))
+        {
+            try { WriteMember(data, member, target); }
+            catch (Exception e) { Logger.LogWarning("Écriture directe de " + member + " impossible : " + e.Message); }
+        }
+        double after = ReadNumber(data, member, before);
+        if (!NumbersEqual(after, target))
+        {
+            Logger.LogWarning("Triche " + member + " sans effet : valeur avant=" + before + ", cible=" + target + ", valeur après=" + after + ".");
+            _notice = "La ressource « " + member + " » n'a pas pu être modifiée.";
+            return;
+        }
+        _notice = "Triche : " + member + " réglé à " + FormatGameNumber(data, member) + ".";
         AddLog(_notice);
+        Logger.LogInfo(_notice);
     }
 
     private void CheatAssistantPoints(int amount, bool setMaximum)
     {
         object data = GetStaticMember(FindType("StaticAssistantData, Assembly-CSharp"), "data");
         if (data == null) { _notice = "Données de Nicole indisponibles."; return; }
-        if (setMaximum) WriteMember(data, "assistantPoints", 100000);
+        int current = ReadInt(data, "assistantPoints", 0);
+        int target = setMaximum ? 100000 : (int)Math.Min(Int32.MaxValue, (long)current + amount);
+        if (setMaximum) WriteMember(data, "assistantPoints", target);
         else AddAssistantPoints(amount);
+        if (ReadInt(data, "assistantPoints", current) != target)
+            WriteMember(data, "assistantPoints", target);
+        int after = ReadInt(data, "assistantPoints", current);
+        if (after != target) { _notice = "Les points de Nicole n'ont pas pu être modifiés."; return; }
         _notice = "Triche : points de Nicole réglés à " + FormatGameNumber(data, "assistantPoints") + ".";
         AddLog(_notice);
+        Logger.LogInfo(_notice);
     }
 
     private static string FormatGameNumber(object target, string member)
@@ -1465,6 +1507,39 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
     }
 
+    private static object PlanningPortraitSprite(object girl)
+    {
+        if (girl == null) return null;
+        string folderName = Convert.ToString(GetMember(girl, "folderName"), CultureInfo.InvariantCulture);
+        string girlName = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
+        Type applicationType = FindType("UnityEngine.Application, UnityEngine.CoreModule");
+        string dataPath = Convert.ToString(GetStaticMember(applicationType, "dataPath"), CultureInfo.InvariantCulture);
+        if (!String.IsNullOrEmpty(dataPath))
+        {
+            foreach (string packFolder in new[] { folderName, girlName }
+                .Where(value => !String.IsNullOrWhiteSpace(value))
+                .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
+                string portraitPath = new[]
+                    {
+                        "portrait_small.jpg", "portrait_small.png", "portrait_small.jpeg",
+                        "portrait.jpg", "portrait.png", "portrait.jpeg"
+                    }
+                    .Select(file => ResolvePathCaseInsensitive(Path.Combine(imagesPath, file)))
+                    .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
+                if (portraitPath == null) continue;
+                object localSprite = CreateLocalSprite(portraitPath);
+                if (localSprite == null) continue;
+                string logKey = "planning-source:" + (String.IsNullOrEmpty(girlName) ? packFolder : girlName) + ":" + portraitPath;
+                if (_instance != null && LoggedLocalPortraits.Add(logKey))
+                    _instance.Logger.LogInfo("Source vignette fille « " + girlName + " » : " + portraitPath);
+                return localSprite;
+            }
+        }
+        return GetMember(girl, "closeupPortrait") ?? GetMember(girl, "portrait");
+    }
+
     private static void AfterPlanningListsFilled(object __instance)
     {
         if (__instance == null) return;
@@ -1483,12 +1558,12 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     object gameObject = GetMember(handler, "gameObject");
                     object girlComponent = GetComponent(gameObject, girlComponentType);
                     object girl = GetMember(girlComponent, "girl");
-                    object sprite = GetMember(girl, "closeupPortrait") ?? GetMember(girl, "portrait");
+                    object sprite = PlanningPortraitSprite(girl);
                     object image = GetMember(handler, "girlImage");
                     if (!SetImageSprite(image, sprite)) continue;
                     string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
                     if (_instance != null && !String.IsNullOrEmpty(name) && LoggedLocalPortraits.Add("planning:" + listName + ":" + name))
-                        _instance.Logger.LogInfo("Vignette " + listName + " associée à GirlClass : " + name);
+                        _instance.Logger.LogInfo("Vignette " + listName + " associée à la fille « " + name + " ».");
                 }
             }
         }
@@ -1505,7 +1580,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             object girl = GetMember(__instance, "currentPlanningGirl");
             object image = GetMember(__instance, "girlImage");
-            object sprite = GetMember(girl, "portrait");
+            object sprite = PlanningPortraitSprite(girl);
             SetImageSprite(image, sprite);
             if (DateTime.UtcNow >= _nextPlanningCardRefreshUtc)
             {
@@ -1822,6 +1897,19 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object value = GetMember(target, name);
         if (value == null) return fallback;
         try { return Convert.ToInt32(value, CultureInfo.InvariantCulture); } catch { return fallback; }
+    }
+
+    private static double ReadNumber(object target, string name, double fallback)
+    {
+        object value = GetMember(target, name);
+        if (value == null) return fallback;
+        try { return Convert.ToDouble(value, CultureInfo.InvariantCulture); } catch { return fallback; }
+    }
+
+    private static bool NumbersEqual(double left, double right)
+    {
+        return !Double.IsNaN(left) && !Double.IsNaN(right) &&
+            Math.Abs(left - right) <= Math.Max(0.001d, Math.Abs(right) * 0.000001d);
     }
 
     private static string GetGirlName(object girl)

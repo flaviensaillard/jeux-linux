@@ -2,11 +2,12 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.12 place le bouton d'accès avant
-« Nobody », garde l'accès de secours visible lorsque le bouton natif est masqué,
-et associe les portraits des fiches et des vignettes Travail/Repos aux sprites
-chargés depuis le girlpack correspondant. Les chemins locaux des images et
-vidéos sont résolus sans tenir compte de la casse. La lecture vidéo conserve
+Corrupted Academy). La version 1.7.13 conserve le bouton d'accès avant
+« Nobody » et l'accès de secours lorsque le bouton natif est masqué. Pour les
+vignettes Travail/Repos, elle charge maintenant le portrait directement depuis
+le dossier de la fille associée à chaque vignette, plutôt que de réutiliser son
+sprite déjà chargé. Cette correction n'a pas encore été vérifiée en jeu. Les
+chemins locaux des images et vidéos sont résolus sans tenir compte de la casse. La lecture vidéo conserve
 un chemin absolu Linux; les fichiers non vidéo sont retirés des galeries et
 les choix sont triés de façon stable. Les vidéos WebM peuvent être converties
 en MP4 sans supprimer les originaux avec `../convert-girlpack-webm-linux.sh`.
@@ -69,9 +70,11 @@ Menu de triche
 Le bouton « MENU DE TRICHE » du panneau donne des ajouts immédiats à la caisse,
 à la réputation, à l'influence, aux connexions et aux points de Nicole. Chaque
 ressource propose des incréments et une valeur maximale prédéfinie. Les actions
-utilisent les méthodes natives de l'économie du jeu lorsque disponibles; elles
-ne rendent pas les achats gratuits. Fais une sauvegarde normale du jeu après
-usage si tu veux conserver ces modifications.
+utilisent d'abord les méthodes natives et vérifient la valeur obtenue; si elles
+ne l'ont pas modifiée, le plugin tente une écriture directe de la ressource. Les
+clics et résultats sont inscrits dans `BepInEx/LogOutput.log` pour diagnostiquer
+les cas où une triche ne s'applique pas. Fais une sauvegarde normale du jeu
+après usage si tu veux conserver ces modifications.
 
 Installation
 ------------
