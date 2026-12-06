@@ -2,11 +2,12 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.9 place le bouton d'accès avant
-« Nobody », accepte les composants de texte Unity UI et TextMeshPro pour
-l'afficher, associe les portraits au girlpack même si la casse des chemins
-varie, et normalise les chemins locaux des images et vidéos sur Linux. Les
-vidéos des girlpacks sont filtrées par extension puis triées de façon stable.
+Corrupted Academy). La version 1.7.10 place le bouton d'accès avant
+« Nobody », garde l'accès de secours visible lorsque le bouton natif est masqué,
+et associe les portraits de la fiche du personnel au sprite de la fille
+sélectionnée. Les chemins locaux des images et vidéos sont résolus sans tenir
+compte de la casse. La lecture vidéo conserve un chemin absolu Linux, et les
+fichiers non vidéo sont retirés des galeries avant un tri stable.
 Le lanceur Linux principal la démarre automatiquement. Dans le club, le bouton natif « SANTÉ & FAMILLES » ouvre le
 panneau de gestion de l'extension. Si la scène
 native ne peut pas être modifiée, un accès IMGUI de secours est affiché. Le

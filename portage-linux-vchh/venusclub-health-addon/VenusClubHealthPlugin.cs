@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.9")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.10")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -20,6 +20,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static bool _loggedElsaPortraitUrlFix;
     private static readonly Dictionary<string, object> LocalPortraitSprites = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> LoggedLocalPortraits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Random Rng = new Random();
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
@@ -912,7 +913,13 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private bool NativeHealthEntryButtonAttached()
     {
-        return UnityObjectAlive(_nativeHealthEntryButton);
+        if (!UnityObjectAlive(_nativeHealthEntryButton)) return false;
+        try
+        {
+            object active = GetMember(_nativeHealthEntryButton, "activeInHierarchy");
+            return active == null || Convert.ToBoolean(active, CultureInfo.InvariantCulture);
+        }
+        catch { return false; }
     }
 
     private bool UnityObjectAlive(object target)
@@ -1120,6 +1127,15 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             Logger.LogInfo("Protection contre les index de liste hors limites active (" + guardedGirlLists + " listes). ");
 
+            Type staffDisplayType = FindType("StaffDisplayBehaviors, Assembly-CSharp");
+            MethodInfo staffPortraitLoader = staffDisplayType == null ? null : staffDisplayType.GetMethod("LoadNewSprite", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            MethodInfo staffPortraitPostfix = GetType().GetMethod("AfterStaffPortraitLoaded", BindingFlags.NonPublic | BindingFlags.Static);
+            if (staffPortraitLoader != null && staffPortraitPostfix != null)
+            {
+                ApplyPatch(harmony, patchMethod, hmCtor, staffPortraitLoader, staffPortraitPostfix, false);
+                Logger.LogInfo("Portrait local appliqué à la fiche du personnel après chargement natif.");
+            }
+
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
@@ -1169,7 +1185,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     _instance.Logger.LogWarning("Fichier vidéo galerie introuvable : " + path);
                 return;
             }
-            __0 = new Uri(Path.GetFullPath(path)).AbsoluteUri;
+            // Unity's VideoPlayer in this game expects the absolute filesystem
+            // path on Linux; file:// URLs stopped playback in the 1.7.9 test.
+            __0 = Path.GetFullPath(path);
             if (_instance != null && LoggedGalleryMediaPaths.Add("video:" + path))
                 _instance.Logger.LogInfo("Vidéo galerie locale : " + path);
         }
@@ -1354,10 +1372,20 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             Type applicationType = FindType("UnityEngine.Application, UnityEngine.CoreModule");
             string dataPath = Convert.ToString(GetStaticMember(applicationType, "dataPath"), CultureInfo.InvariantCulture);
             if (String.IsNullOrEmpty(dataPath)) return;
-            string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", folderName, "images"));
-            string imagePath = new[] { imageStem + ".jpg", imageStem + ".png" }
-                .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
-                .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
+            string girlName = Convert.ToString(GetMember(__instance, "name"), CultureInfo.InvariantCulture);
+            string[] packFolders = new[] { folderName, girlName }
+                .Where(name => !String.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            string imagePath = null;
+            foreach (string packFolder in packFolders)
+            {
+                string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
+                imagePath = new[] { imageStem + ".jpg", imageStem + ".png" }
+                    .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
+                    .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
+                if (imagePath != null) break;
+            }
             if (imagePath == null) return;
 
             object sprite = CreateLocalSprite(imagePath);
@@ -1365,13 +1393,40 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             FieldInfo portraitField = __instance.GetType().GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             if (portraitField != null && portraitField.FieldType.IsInstanceOfType(sprite))
                 portraitField.SetValue(__instance, sprite);
-            if (String.Equals(folderName, "Elsa Jean", StringComparison.OrdinalIgnoreCase) &&
-                imageStem == "portrait" && _instance != null)
-                _instance.Logger.LogInfo("Portrait associé à Elsa Jean depuis son girlpack : " + Path.GetFileName(imagePath));
+            if (imageStem == "portrait" && _instance != null && LoggedLocalPortraits.Add(folderName))
+                _instance.Logger.LogInfo("Portrait local associé à " + (String.IsNullOrEmpty(girlName) ? folderName : girlName) +
+                    " depuis : " + imagePath);
         }
         catch (Exception e)
         {
             if (_instance != null) _instance.Logger.LogWarning("Association du portrait girlpack impossible : " + e.GetType().Name);
+        }
+    }
+
+    private static void AfterStaffPortraitLoaded(object __instance)
+    {
+        if (__instance == null) return;
+        try
+        {
+            Type staffDataType = FindType("StaffDisplayData, Assembly-CSharp");
+            IList staffList = GetStaticMember(staffDataType, "staffList") as IList;
+            object indexValue = GetStaticMember(staffDataType, "currentStaffGirlIndex");
+            if (staffList == null || indexValue == null) return;
+            int index = Convert.ToInt32(indexValue, CultureInfo.InvariantCulture);
+            if (index < 0 || index >= staffList.Count) return;
+            object girl = staffList[index];
+            object sprite = GetMember(girl, "portrait");
+            object image = GetMember(__instance, "girlPortrait");
+            PropertyInfo spriteProperty = image == null ? null : image.GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
+            if (sprite == null || spriteProperty == null || !spriteProperty.CanWrite || !spriteProperty.PropertyType.IsInstanceOfType(sprite)) return;
+            spriteProperty.SetValue(image, sprite, null);
+            string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
+            if (_instance != null && !String.IsNullOrEmpty(name) && LoggedLocalPortraits.Add("staff:" + name))
+                _instance.Logger.LogInfo("Portrait de la fiche personnel forcé depuis GirlClass.portrait : " + name);
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogWarning("Portrait de la fiche personnel impossible : " + e.GetType().Name);
         }
     }
 
