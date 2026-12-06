@@ -2,7 +2,7 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.3 place le bouton d'accès avant
+Corrupted Academy). La version 1.7.4 place le bouton d'accès avant
 « Nobody », charge directement depuis le disque les portraits des girlpacks
 sous Linux et ignore les singletons du jeu pas encore initialisés au chargement. Le lanceur Linux principal la démarre
 automatiquement. Dans le club, le bouton natif « SANTÉ & FAMILLES » ouvre le

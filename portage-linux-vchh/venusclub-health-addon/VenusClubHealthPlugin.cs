@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.3")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.4")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1087,18 +1087,21 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             byte[] bytes = File.ReadAllBytes(imagePath);
             Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+            Type imageConversionType = FindType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
             Type rectType = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
             Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
             Type spriteType = FindType("UnityEngine.Sprite, UnityEngine.CoreModule");
-            if (textureType == null || rectType == null || vector2Type == null || spriteType == null) return true;
+            if (textureType == null || imageConversionType == null || rectType == null || vector2Type == null || spriteType == null) return true;
 
             object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
-            MethodInfo loadImage = textureType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 1 && m.GetParameters()[0].ParameterType == typeof(byte[]));
+            MethodInfo loadImage = imageConversionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 2 &&
+                    m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
+                    m.GetParameters()[1].ParameterType == typeof(byte[]));
             if (loadImage == null) return true;
             ParameterInfo[] loadParameters = loadImage.GetParameters();
-            object[] loadArguments = loadParameters.Length == 1 ? new object[] { bytes } : new object[] { bytes, false };
-            object loaded = loadImage.Invoke(texture, loadArguments);
+            object[] loadArguments = loadParameters.Length == 2 ? new object[] { texture, bytes } : new object[] { texture, bytes, false };
+            object loaded = loadImage.Invoke(null, loadArguments);
             if (loaded is bool && !(bool)loaded) return true;
 
             float width = Convert.ToSingle(GetMember(texture, "width"), CultureInfo.InvariantCulture);
