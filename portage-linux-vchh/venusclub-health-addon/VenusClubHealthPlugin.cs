@@ -414,12 +414,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         GirlHealth health = _instance.GetHealth(name);
         object actObject = GetMember(booth, "currentSexAct");
         string act = actObject == null ? "" : actObject.ToString();
-        bool isAnal = act.IndexOf("anal", StringComparison.OrdinalIgnoreCase) >= 0;
-        bool isVaginal = act.IndexOf("vaginal", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         act.IndexOf("missionary", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         act.IndexOf("doggystyle", StringComparison.OrdinalIgnoreCase) >= 0;
-        bool sexual = !String.IsNullOrEmpty(act) && act.IndexOf("dance", StringComparison.OrdinalIgnoreCase) < 0 &&
-                      act.IndexOf("pose", StringComparison.OrdinalIgnoreCase) < 0;
+        bool isSexCategory = act.Equals("SEX", StringComparison.OrdinalIgnoreCase) || act.Equals("GROUP", StringComparison.OrdinalIgnoreCase);
+        bool sexual = !String.IsNullOrEmpty(act) && !act.Equals("NONE", StringComparison.OrdinalIgnoreCase) &&
+                      !act.Equals("DANCE", StringComparison.OrdinalIgnoreCase) && !act.Equals("POSE", StringComparison.OrdinalIgnoreCase);
         if (sexual && String.IsNullOrEmpty(health.Infection) && Rng.NextDouble() < (_instance._prevention ? 0.004 : 0.025))
         {
             string[] infections = { "Chlamydia", "Gonorrhée", "Syphilis" };
@@ -431,7 +428,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string methodName = __originalMethod == null ? "" : __originalMethod.Name;
         bool insideFinish = methodName.IndexOf("InsideButtonPress", StringComparison.OrdinalIgnoreCase) >= 0 &&
                             methodName.IndexOf("Anal", StringComparison.OrdinalIgnoreCase) < 0;
-        if (insideFinish && isVaginal && !isAnal && health.Fertility && health.PregnancyDays == 0 && health.PostpartumDays == 0 &&
+        if (insideFinish && isSexCategory && health.Fertility && health.PregnancyDays == 0 && health.PostpartumDays == 0 &&
             Rng.NextDouble() < (_instance._prevention ? 0.008 : 0.12))
         {
             health.PregnancyDays = 1;
