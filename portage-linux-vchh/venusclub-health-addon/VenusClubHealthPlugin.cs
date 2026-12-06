@@ -685,7 +685,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void EnsureNativeHealthEntryButton()
     {
-        if (DateTime.UtcNow < _nextNativeHealthEntryAttemptUtc && !NativeHealthEntryButtonAttached()) return;
+        if (DateTime.UtcNow < _nextNativeHealthEntryAttemptUtc) return;
         _nextNativeHealthEntryAttemptUtc = DateTime.UtcNow.AddSeconds(2);
         object clone = null;
         try
@@ -748,6 +748,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
             if (!SetNativeEntryButtonText(clone, "SANTÉ & FAMILLES"))
                 throw new MissingMemberException("Texte TextMeshPro du bouton introuvable.");
+            HideRecentRecruitIndicator(clone);
             _nativeHealthEntryOwner = club;
             _nativeHealthEntryButton = clone;
             _nativeHealthEntryWarningLogged = false;
@@ -814,6 +815,28 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
         catch (Exception e) { Logger.LogDebug("Texte natif du bouton non modifié : " + e.Message); }
         return false;
+    }
+
+    private void HideRecentRecruitIndicator(object gameObject)
+    {
+        try
+        {
+            MethodInfo getComponents = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "GetComponentsInChildren" && m.GetParameters().Length == 2 &&
+                    m.GetParameters()[0].ParameterType == typeof(Type) && m.GetParameters()[1].ParameterType == typeof(bool));
+            Type transformType = FindType("UnityEngine.Transform, UnityEngine.CoreModule");
+            Array transforms = getComponents == null || transformType == null ? null :
+                getComponents.Invoke(gameObject, new object[] { transformType, true }) as Array;
+            if (transforms == null) return;
+            foreach (object transform in transforms)
+            {
+                if (!String.Equals(Convert.ToString(GetMember(transform, "name"), CultureInfo.InvariantCulture), "RecentRecruitPane", StringComparison.Ordinal)) continue;
+                object child = GetMember(transform, "gameObject");
+                MethodInfo setActive = child == null ? null : child.GetType().GetMethod("SetActive", new[] { typeof(bool) });
+                if (setActive != null) setActive.Invoke(child, new object[] { false });
+            }
+        }
+        catch (Exception e) { Logger.LogDebug("Indicateur du raccourci dupliqué non masqué : " + e.Message); }
     }
 
     private void OpenHealthPanelFromNativeButton() { _windowOpen = true; }
