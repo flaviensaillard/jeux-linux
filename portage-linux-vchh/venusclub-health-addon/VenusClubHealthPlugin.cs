@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.5")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.7")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -18,6 +18,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private const string SaveFileName = "VenusClubHealth.sav";
     private static VenusClubHealthPlugin _instance;
     private static bool _loggedElsaPortraitUrlFix;
+    private static readonly Dictionary<string, object> LocalPortraitSprites = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private static readonly Random Rng = new Random();
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
@@ -99,8 +100,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         _savePath = Path.Combine(Paths.ConfigPath, SaveFileName);
         LoadState();
         PatchGameHooks();
-        SyncGirls();
-        ProcessGameDay();
+        // Do not touch game singletons here: their lazy getters AddComponent()
+        // during the BepInEx chainloader, before Unity has initialized their scene.
         LoadEmbeddedIcons();
         Logger.LogInfo("Extension Santé & Familles chargée avec les ressources graphiques Venus Club.");
     }
@@ -1043,6 +1044,22 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             else
                 Logger.LogWarning("Chargeur local des portraits indisponible : StaticFunctions.LoadImageFromURL introuvable.");
 
+            Type girlType = FindType("GirlClass, Assembly-CSharp");
+            MethodInfo portraitPostfix = GetType().GetMethod("AfterGirlPortraitSet", BindingFlags.NonPublic | BindingFlags.Static);
+            int portraitSetHooks = 0;
+            if (girlType != null && portraitPostfix != null)
+            {
+                foreach (string methodName in new[] { "SetPortrait", "SetPortrait25", "SetPortrait50", "SetPortrait75" })
+                {
+                    MethodInfo setter = girlType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                        .FirstOrDefault(m => m.Name == methodName && m.GetParameters().Length == 1);
+                    if (setter == null) continue;
+                    ApplyPatch(harmony, patchMethod, hmCtor, setter, portraitPostfix, false);
+                    portraitSetHooks++;
+                }
+            }
+            Logger.LogInfo("Correction du lien portrait/fille activée (" + portraitSetHooks + " setters). ");
+
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
@@ -1080,42 +1097,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string secondUrl = __args[1] as string;
         string firstPath = LocalPathFromFileUrl(firstUrl);
         string secondPath = LocalPathFromFileUrl(secondUrl);
-        string imagePath = new[] { firstPath, secondPath }.FirstOrDefault(p => !String.IsNullOrEmpty(p) && File.Exists(p));
+        if (!IsLocalGirlPortraitPath(firstPath) && !IsLocalGirlPortraitPath(secondPath)) return true;
+        string imagePath = new[] { firstPath, secondPath }.FirstOrDefault(p => IsLocalGirlPortraitPath(p) && File.Exists(p));
         if (imagePath == null) return true;
 
         try
         {
-            byte[] bytes = File.ReadAllBytes(imagePath);
-            Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
-            Type imageConversionType = FindType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
-            Type rectType = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
-            Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
-            Type spriteType = FindType("UnityEngine.Sprite, UnityEngine.CoreModule");
-            if (textureType == null || imageConversionType == null || rectType == null || vector2Type == null || spriteType == null) return true;
-
-            object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
-            MethodInfo loadImage = imageConversionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 2 &&
-                    m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
-                    m.GetParameters()[1].ParameterType == typeof(byte[]));
-            if (loadImage == null) return true;
-            ParameterInfo[] loadParameters = loadImage.GetParameters();
-            object[] loadArguments = loadParameters.Length == 2 ? new object[] { texture, bytes } : new object[] { texture, bytes, false };
-            object loaded = loadImage.Invoke(null, loadArguments);
-            if (loaded is bool && !(bool)loaded) return true;
-
-            float width = Convert.ToSingle(GetMember(texture, "width"), CultureInfo.InvariantCulture);
-            float height = Convert.ToSingle(GetMember(texture, "height"), CultureInfo.InvariantCulture);
-            object rect = Activator.CreateInstance(rectType, new object[] { 0f, 0f, width, height });
-            object pivot = Activator.CreateInstance(vector2Type, new object[] { 0.5f, 0.5f });
-            MethodInfo createSprite = spriteType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "Create" && m.GetParameters().Length == 4 &&
-                    m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
-                    m.GetParameters()[1].ParameterType == rectType &&
-                    m.GetParameters()[2].ParameterType == vector2Type &&
-                    m.GetParameters()[3].ParameterType == typeof(float));
-            if (createSprite == null) return true;
-            object sprite = createSprite.Invoke(null, new object[] { texture, rect, pivot, 100f });
+            object sprite = CreateLocalSprite(imagePath);
+            if (sprite == null) return true;
             PropertyInfo imageSprite = __args[2].GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
             if (sprite == null || imageSprite == null || !imageSprite.CanWrite) return true;
 
@@ -1129,6 +1118,98 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             if (_instance != null) _instance.Logger.LogWarning("Chargement local du portrait impossible : " + e.GetType().Name);
             return true;
+        }
+    }
+
+    private static bool IsLocalGirlPortraitPath(string path)
+    {
+        if (String.IsNullOrEmpty(path)) return false;
+        string normalized = path.Replace('\\', '/');
+        string lower = normalized.ToLowerInvariant();
+        if (!lower.Contains("/girlpacks/") || !lower.Contains("/images/")) return false;
+        string imageFolder = lower.Substring(lower.LastIndexOf("/images/", StringComparison.Ordinal) + 8);
+        return imageFolder.IndexOf('/') < 0 && Path.GetFileNameWithoutExtension(imageFolder).StartsWith("portrait", StringComparison.Ordinal);
+    }
+
+    private static object CreateLocalSprite(string imagePath)
+    {
+        object cached;
+        if (LocalPortraitSprites.TryGetValue(imagePath, out cached)) return cached;
+
+        byte[] bytes = File.ReadAllBytes(imagePath);
+        Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+        Type imageConversionType = FindType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
+        Type rectType = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
+        Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
+        Type spriteType = FindType("UnityEngine.Sprite, UnityEngine.CoreModule");
+        if (textureType == null || imageConversionType == null || rectType == null || vector2Type == null || spriteType == null) return null;
+
+        object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
+        MethodInfo loadImage = imageConversionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 2 &&
+                m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
+                m.GetParameters()[1].ParameterType == typeof(byte[]));
+        if (loadImage == null) return null;
+        ParameterInfo[] loadParameters = loadImage.GetParameters();
+        object[] loadArguments = loadParameters.Length == 2 ? new object[] { texture, bytes } : new object[] { texture, bytes, false };
+        object loaded = loadImage.Invoke(null, loadArguments);
+        if (loaded is bool && !(bool)loaded) return null;
+
+        float width = Convert.ToSingle(GetMember(texture, "width"), CultureInfo.InvariantCulture);
+        float height = Convert.ToSingle(GetMember(texture, "height"), CultureInfo.InvariantCulture);
+        object rect = Activator.CreateInstance(rectType, new object[] { 0f, 0f, width, height });
+        object pivot = Activator.CreateInstance(vector2Type, new object[] { 0.5f, 0.5f });
+        MethodInfo createSprite = spriteType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .FirstOrDefault(m => m.Name == "Create" && m.GetParameters().Length == 4 &&
+                m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
+                m.GetParameters()[1].ParameterType == rectType &&
+                m.GetParameters()[2].ParameterType == vector2Type &&
+                m.GetParameters()[3].ParameterType == typeof(float));
+        if (createSprite == null) return null;
+        object sprite = createSprite.Invoke(null, new object[] { texture, rect, pivot, 100f });
+        if (sprite != null) LocalPortraitSprites[imagePath] = sprite;
+        return sprite;
+    }
+
+    private static void AfterGirlPortraitSet(object __instance, MethodBase __originalMethod)
+    {
+        if (__instance == null || __originalMethod == null || Path.DirectorySeparatorChar != '/') return;
+        try
+        {
+            string folderName = Convert.ToString(GetMember(__instance, "folderName"), CultureInfo.InvariantCulture);
+            if (String.IsNullOrEmpty(folderName)) return;
+            string methodName = __originalMethod.Name;
+            string fieldName;
+            string imageStem;
+            switch (methodName)
+            {
+                case "SetPortrait": fieldName = "portrait"; imageStem = "portrait"; break;
+                case "SetPortrait25": fieldName = "portrait25To50"; imageStem = "portrait25"; break;
+                case "SetPortrait50": fieldName = "portrait50To75"; imageStem = "portrait50"; break;
+                case "SetPortrait75": fieldName = "portrait75To100"; imageStem = "portrait75"; break;
+                default: return;
+            }
+
+            Type applicationType = FindType("UnityEngine.Application, UnityEngine.CoreModule");
+            string dataPath = Convert.ToString(GetStaticMember(applicationType, "dataPath"), CultureInfo.InvariantCulture);
+            if (String.IsNullOrEmpty(dataPath)) return;
+            string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", folderName, "images"));
+            string imagePath = new[] { imageStem + ".jpg", imageStem + ".png" }
+                .Select(name => Path.Combine(imagesPath, name)).FirstOrDefault(File.Exists);
+            if (imagePath == null) return;
+
+            object sprite = CreateLocalSprite(imagePath);
+            if (sprite == null) return;
+            FieldInfo portraitField = __instance.GetType().GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (portraitField != null && portraitField.FieldType.IsInstanceOfType(sprite))
+                portraitField.SetValue(__instance, sprite);
+            if (String.Equals(folderName, "Elsa Jean", StringComparison.OrdinalIgnoreCase) &&
+                imageStem == "portrait" && _instance != null)
+                _instance.Logger.LogInfo("Portrait associé à Elsa Jean depuis son girlpack : " + Path.GetFileName(imagePath));
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogWarning("Association du portrait girlpack impossible : " + e.GetType().Name);
         }
     }
 
@@ -1317,10 +1398,16 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         Type t = FindType(typeName + ", Assembly-CSharp");
         if (t == null) return null;
+        // Several game singleton properties lazily call AddComponent from their
+        // getter. Read the existing backing field only; never create a manager
+        // while BepInEx is still starting or while a scene is unloading.
+        FieldInfo backing = t.GetField("s_Instance", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        if (backing != null) return backing.GetValue(null);
         object value = GetStaticMember(t, "instance");
         if (value != null) return value;
         MethodInfo getter = t.GetMethod("get_instance", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-        return getter == null ? null : getter.Invoke(null, null);
+        try { return getter == null ? null : getter.Invoke(null, null); }
+        catch { return null; }
     }
 
     private static object GetStaticMember(Type t, string name)
