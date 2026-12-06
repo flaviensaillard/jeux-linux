@@ -7,7 +7,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.2.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.3.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -28,6 +28,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private int _totalBabiesBorn;
     private int _orphanageCount;
     private int _abortionCount;
+    private int _milkStock;
     private bool _abortConfirm;
     private int _selectedGirl;
     private int _scrollOffset;
@@ -48,6 +49,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         public bool PregnancyDecisionPending;
         public string PregnancyChoice = "";
         public int BabiesBorn;
+        public bool MilkCollectionConsent;
+        public int LastMilkCollectionDay = -1;
         public int PregnancyDays;
         public int PostpartumDays;
         public int LactationDays;
@@ -193,6 +196,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (Button(x + 42, row, 160, 32, "Grossesse · " + ConsentLabel(health.PregnancyThemeConsent))) ToggleConsent(name, health, "pregnancy");
         if (Button(x + 212, row, 160, 32, "Lactation · " + ConsentLabel(health.LactationThemeConsent))) ToggleConsent(name, health, "lactation");
         if (Button(x + 382, row, 160, 32, "Post-partum · " + ConsentLabel(health.PostpartumThemeConsent))) ToggleConsent(name, health, "postpartum");
+        if (Button(x + 42, top + 338, 500, 28, "ACCORD DE COLLECTE DE LAIT · " + ConsentLabel(health.MilkCollectionConsent)))
+            ToggleMilkCollectionConsent(name, health);
 
         float rightX = x + 590;
         Box(rightX, top, 288, 370, "COMPTEURS & CAMPAGNES");
@@ -208,7 +213,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (eligiblePost && Button(rightX + 18, top + 244, 252, 34, "CAMPAGNE POST-PARTUM · $150")) RunTheme(name, health, "postpartum");
         if (!eligiblePreg && !eligibleLact && !eligiblePost)
             Label(rightX + 18, top + 162, 255, 64, "Aucune campagne ouverte pour cette fille actuellement.");
-        Label(rightX + 18, top + 300, 255, 48, "Une campagne coûte $150 et rapporte réputation et points Nicole.");
+        DrawIcon("collecte", rightX + 18, top + 300, 34, 34);
+        Label(rightX + 58, top + 298, 210, 20, "Stock du bar : " + _milkStock + " dose(s)");
+        if (Button(rightX + 58, top + 321, 210, 34, "RÉCOLTER LE LAIT POUR LE BAR")) CollectMilk(name, health);
     }
 
     private void DrawBabyPanel(float x, float y)
@@ -356,6 +363,29 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             health.ContraceptivePill = true;
             _notice = "Pilule prescrite à " + name + " : $5 par journée de jeu, sauf pendant grossesse et congé post-partum.";
         }
+        SaveState();
+    }
+
+    private void ToggleMilkCollectionConsent(string name, GirlHealth health)
+    {
+        health.MilkCollectionConsent = !health.MilkCollectionConsent;
+        _notice = health.MilkCollectionConsent
+            ? "Accord de collecte enregistré pour " + name + ". Elle peut le retirer à tout moment."
+            : "Accord de collecte retiré pour " + name + ".";
+        SaveState();
+    }
+
+    private void CollectMilk(string name, GirlHealth health)
+    {
+        if (health.LactationDays <= 0) { _notice = name + " ne produit pas actuellement de lait."; return; }
+        if (!health.MilkCollectionConsent) { _notice = "La collecte attend l'accord explicite de " + name + "."; return; }
+        int day = ReadInt(ClubData(), "day", -1);
+        if (day < 0) { _notice = "Calendrier du club indisponible."; return; }
+        if (health.LastMilkCollectionDay == day) { _notice = "La collecte du jour est déjà enregistrée pour " + name + "."; return; }
+        health.LastMilkCollectionDay = day;
+        _milkStock++;
+        _notice = "Une dose de lait de " + name + " est ajoutée au stock du bar. Total : " + _milkStock + ".";
+        AddLog(_notice);
         SaveState();
     }
 
@@ -742,6 +772,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     if (p.Length > 6) Int32.TryParse(p[6], out _totalBabiesBorn);
                     if (p.Length > 7) Int32.TryParse(p[7], out _orphanageCount);
                     if (p.Length > 8) Int32.TryParse(p[8], out _abortionCount);
+                    if (p.Length > 9) Int32.TryParse(p[9], out _milkStock);
                 }
                 else if (p[0] == "G" && p.Length >= 13)
                 {
@@ -757,6 +788,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     if (p.Length > 14) h.PregnancyDecisionPending = p[14] == "1";
                     if (p.Length > 15) h.PregnancyChoice = Uri.UnescapeDataString(p[15]);
                     if (p.Length > 16) Int32.TryParse(p[16], out h.BabiesBorn);
+                    if (p.Length > 17) h.MilkCollectionConsent = p[17] == "1";
+                    if (p.Length > 18) Int32.TryParse(p[18], out h.LastMilkCollectionDay);
                     _girls[name] = h;
                 }
                 else if (p[0] == "B" && p.Length >= 7)
@@ -786,11 +819,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (String.IsNullOrEmpty(_savePath)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(_savePath));
             List<string> lines = new List<string>();
-            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId + "\t" + _totalBabiesBorn + "\t" + _orphanageCount + "\t" + _abortionCount);
+            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId + "\t" + _totalBabiesBorn + "\t" + _orphanageCount + "\t" + _abortionCount + "\t" + _milkStock);
             foreach (KeyValuePair<string, GirlHealth> kv in _girls)
             {
                 GirlHealth h = kv.Value;
-                lines.Add("G\t" + E(kv.Key) + "\t" + B(h.Fertility) + "\t" + h.PregnancyDays + "\t" + h.PostpartumDays + "\t" + h.LactationDays + "\t" + E(h.Infection) + "\t" + B(h.Screened) + "\t" + B(h.PregnancyThemeConsent) + "\t" + B(h.LactationThemeConsent) + "\t" + B(h.PostpartumThemeConsent) + "\t" + h.PrenatalVisits + "\t" + h.LastThemeDay + "\t" + B(h.ContraceptivePill) + "\t" + B(h.PregnancyDecisionPending) + "\t" + E(h.PregnancyChoice) + "\t" + h.BabiesBorn);
+                lines.Add("G\t" + E(kv.Key) + "\t" + B(h.Fertility) + "\t" + h.PregnancyDays + "\t" + h.PostpartumDays + "\t" + h.LactationDays + "\t" + E(h.Infection) + "\t" + B(h.Screened) + "\t" + B(h.PregnancyThemeConsent) + "\t" + B(h.LactationThemeConsent) + "\t" + B(h.PostpartumThemeConsent) + "\t" + h.PrenatalVisits + "\t" + h.LastThemeDay + "\t" + B(h.ContraceptivePill) + "\t" + B(h.PregnancyDecisionPending) + "\t" + E(h.PregnancyChoice) + "\t" + h.BabiesBorn + "\t" + B(h.MilkCollectionConsent) + "\t" + h.LastMilkCollectionDay);
             }
             foreach (BabyRecord b in _babies)
                 lines.Add("B\t" + b.Id + "\t" + E(b.Mother) + "\t" + E(b.Name) + "\t" + b.AgeDays + "\t" + b.Health + "\t" + b.LastCareDay);
@@ -849,8 +882,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void LoadEmbeddedIcons()
     {
-        string[] files = { "grossesse.png", "cocktail-lactation.png", "pilule-contraceptive.png" };
-        string[] keys = { "grossesse", "cocktail", "pilule" };
+        string[] files = { "grossesse.png", "cocktail-lactation.png", "pilule-contraceptive.png", "collecte-lait.png" };
+        string[] keys = { "grossesse", "cocktail", "pilule", "collecte" };
         try
         {
             Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");

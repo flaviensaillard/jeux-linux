@@ -5,8 +5,8 @@ Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
 Corrupted Academy). Le lanceur Linux principal la démarre automatiquement.
 Le bouton « SANTÉ & FAMILLES » ouvre le panneau Unity de l'extension. Première
 passe graphique : le plugin réutilise à l'exécution les textures de boutons
-fuchsia/vert/argent déjà chargées par le jeu et embarque trois icônes maison
-(grossesse, pilule, cocktail lacté). L'intégration dans les dialogues à portraits
+fuchsia/vert/argent déjà chargées par le jeu et embarque quatre icônes maison
+(grossesse, pilule, cocktail lacté, collecte de lait). L'intégration dans les dialogues à portraits
 et les écrans natifs reste le prochain chantier visuel; voir
 `ORIENTATION_INTERFACE.txt`.
 
@@ -25,7 +25,9 @@ Grossesse et choix
 - Une grossesse dure 10 journées du calendrier natif `GMClubData.day`.
   Le suivi prénatal coûte $200 par visite. Après la naissance, la fille observe
   3 jours de récupération et la lactation est suivie pendant 7 jours.
-- Les filles enceintes ou en récupération sont bloquées à l'assignation cabine.
+- À ce stade, les filles enceintes ou en récupération sont encore bloquées à
+  l'assignation cabine. La possibilité de travailler volontairement et de répondre
+  à une clientèle spécialisée est une évolution demandée, à traiter ensuite.
   Un accouchement peut donner des jumeaux : probabilité de 5% par grossesse.
 
 Bébés et compteurs
@@ -40,6 +42,9 @@ Bébés et compteurs
 - Les préférences fétichistes grossesse/lactation/post-partum sont individuelles,
   facultatives et révocables. Les campagnes correspondantes exigent l'opt-in et
   ne sont proposées que pendant la période en question.
+- Une fille en lactation peut autoriser ou refuser la collecte. Avec son accord,
+  le bouton illustré ajoute une portion au stock du bar, au plus une fois par
+  journée de jeu. La vente de cocktails premium n'est pas encore implémentée.
 - La clinique fournit le dépistage et le traitement d'IST ainsi qu'une prévention
   générale. Ces événements sont une mécanique fictive de jeu, pas un avis médical.
 
@@ -57,8 +62,12 @@ Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
 
-Le SDK .NET 8 est requis. Le stub sous `UnityCoreStub/` ne sert qu'à compiler et
-n'est jamais copié dans le jeu.
+Le SDK .NET 8 est requis uniquement pour une compilation locale. Sous Linux
+Mint, les scripts Bash et le lanceur Linux s'utilisent comme sur Ubuntu; entoure
+le chemin du jeu de guillemets s'il contient des espaces. La DLL publiée par la
+CI contient déjà les icônes, aucun outil Windows/Wine n'est nécessaire pour
+l'installation. Le stub sous `UnityCoreStub/` ne sert qu'à compiler et n'est
+jamais copié dans le jeu.
 
 Données
 -------

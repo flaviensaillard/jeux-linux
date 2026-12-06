@@ -24,8 +24,8 @@ que par la fenêtre autonome IMGUI actuelle. Cela nécessitera un test en jeu.
 Travail visuel commencé dans le plugin :
 - recherche au lancement des textures de boutons d'origine déjà chargées par
   Unity, sans embarquer ni redistribuer les fichiers du jeu;
-- icônes maison PNG transparentes (grossesse, contraception, cocktail lacté),
-  intégrées comme ressources dans la DLL;
+- icônes maison PNG transparentes (grossesse, contraception, cocktail lacté,
+  collecte par tire-lait), intégrées comme ressources dans la DLL;
 - boutons de l'extension utilisant les textures magenta, vertes et argentées du
   jeu lorsqu'elles sont disponibles, avec repli sur le style IMGUI standard.
 
@@ -38,6 +38,9 @@ Demandes à conserver pour la suite
 - La production de lait doit pouvoir être utilisée au bar dans des cocktails
   spéciaux vendus plus cher; suivre production, stocks/ventes et revenus dans
   l'économie du club. Faire apparaître cette prestation avec l'icône du cocktail.
+  Première brique ajoutée : accord de collecte par fille, une portion au plus par
+  journée de jeu, bouton illustré et stock persistant pour le bar. La vente des
+  cocktails et leur prix premium restent à implémenter.
 - Conserver les choix déjà demandés : pilule individuelle, grossesse sur 10
   journées du jeu, annonce et décision, interruption ou placement à l'orphelinat,
   crèche, compteurs de naissances par club/fille, possibilité de jumeaux et
