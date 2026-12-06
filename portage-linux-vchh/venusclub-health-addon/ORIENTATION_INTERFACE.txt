@@ -17,9 +17,12 @@ Repères visuels constatés dans les ressources originales :
 Point d'intégration repéré dans Assembly-CSharp.dll : `ClubBehaviors` expose
 `eventPopup`, `eventPopupTitle` et `eventPopupDescription`; `DialogSystemBehavior`
 expose ses portraits, `dialogBox`, `responsesButtons`, `nextDialogButton` et les
-méthodes `ResponsePress(int)` / `NextDialogButtonPress()`. L'étape suivante
-pourra donc faire présenter les événements par les vrais dialogues du jeu plutôt
-que par la fenêtre autonome IMGUI actuelle. Cela nécessitera un test en jeu.
+méthodes `ResponsePress(int)` / `NextDialogButtonPress()`. Le plugin inscrit
+maintenant l'annonce de grossesse et ses choix dans `RegisterDialogs.dialogs`,
+avec un message `MessageEndWithResponses` et le portrait natif de Nicole. Une
+fenêtre IMGUI de secours reste prévue si le gestionnaire natif n'est pas présent.
+Cette intégration par réflexion est compilée, mais elle nécessite encore un test
+en jeu pour confirmer la liaison des délégués et l'affichage réel des réponses.
 
 Travail visuel commencé dans le plugin :
 - recherche au lancement des textures de boutons d'origine déjà chargées par
@@ -50,7 +53,9 @@ Demandes à conserver pour la suite
 
 Limite actuelle
 ---------------
-L'interface de santé demeure une fenêtre IMGUI superposée; les textures et
-icônes lui donnent un premier habillage cohérent, mais les événements ne sont pas
-encore affichés dans le véritable dialogue à portraits de `DialogSystemBehavior`.
-Aucune exécution du jeu ni vérification visuelle en jeu n'a encore été faite.
+Le panneau de gestion de santé demeure une fenêtre IMGUI superposée; en
+revanche, l'annonce et les choix de grossesse passent maintenant par le
+`DialogSystemBehavior` natif si celui-ci est disponible. Les autres interactions
+restent dans le panneau. Aucune exécution du jeu ni vérification visuelle en jeu
+n'a encore été faite; la réflexion et les délégués natifs doivent être validés
+sur Linux avec BepInEx.

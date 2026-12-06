@@ -7,7 +7,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.3.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.4.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -37,6 +37,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool _nursery;
     private bool _windowOpen;
     private bool _nativeUiLoaded;
+    private bool _nativeDialogAvailable;
+    private bool _nativeDialogQueued;
+    private string _nativeDialogGirl = "";
+    private string _nativeDialogMode = "";
+    private int _nativeDialogSequence;
     private readonly Dictionary<string, object> _icons = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object> _nativeButtonTextures = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object> _nativeButtonStyles = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -89,6 +94,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         SyncGirls();
         ProcessGameDay();
+        if (HasPendingPregnancyDecision() && !_nativeDialogQueued)
+            _nativeDialogAvailable = QueueNativePregnancyDialog();
         if (DateTime.UtcNow >= _nextSaveUtc)
         {
             _nextSaveUtc = DateTime.UtcNow.AddSeconds(15);
@@ -106,7 +113,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (ClubData() == null) return;
             if (!_nativeUiLoaded) LoadNativeUiTextures();
             bool pregnancyDecision = HasPendingPregnancyDecision();
-            if (pregnancyDecision) _windowOpen = true;
+            if (pregnancyDecision && !_nativeDialogAvailable) _windowOpen = true;
             SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
             if (Button(14, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
                 _windowOpen = !_windowOpen;
@@ -126,7 +133,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             DrawLog(x, y);
             if (!String.IsNullOrEmpty(_notice))
                 Label(x + 22, y + 620, 850, 22, _notice);
-            if (pregnancyDecision)
+            if (pregnancyDecision && !_nativeDialogAvailable)
                 DrawPregnancyDecision(sw, sh);
         }
         catch (Exception e)
@@ -251,6 +258,137 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool HasPendingPregnancyDecision()
     {
         return _girls.Values.Any(g => g.PregnancyDecisionPending);
+    }
+
+    private bool QueueNativePregnancyDialog()
+    {
+        KeyValuePair<string, GirlHealth> pending = _girls.FirstOrDefault(kv => kv.Value.PregnancyDecisionPending);
+        return pending.Value != null && QueueNativePregnancyDialogFor(pending.Key);
+    }
+
+    private bool QueueNativePregnancyDialogFor(string name)
+    {
+        GirlHealth health = GetHealth(name);
+        if (!health.PregnancyDecisionPending) return false;
+        string message = name + " vient de t'annoncer qu'elle est enceinte. Comment veux-tu la soutenir ?";
+        return QueueNativeChoiceDialog(name, "grossesse", message, new[]
+        {
+            "La soutenir et garder l'enfant",
+            "Confier l'enfant à l'orphelinat",
+            "Lui conseiller une interruption"
+        });
+    }
+
+    private bool QueueNativeChoiceDialog(string name, string mode, string message, string[] choices)
+    {
+        if (_nativeDialogQueued || !NativeDialogSystemReady()) return false;
+        try
+        {
+            Type dialogMessageType = FindType("MessageEndWithResponses, Assembly-CSharp");
+            Type dialogType = FindType("Dialog, Assembly-CSharp");
+            Type npcCodeType = FindType("NPCCode, Assembly-CSharp");
+            Type registerDialogsType = FindType("RegisterDialogs, Assembly-CSharp");
+            IList dialogs = GetStaticMember(registerDialogsType, "dialogs") as IList;
+            if (dialogMessageType == null || dialogType == null || npcCodeType == null || dialogs == null) return false;
+
+            ConstructorInfo messageConstructor = dialogMessageType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(c =>
+                {
+                    ParameterInfo[] p = c.GetParameters();
+                    return p.Length == 4 && p[0].ParameterType == typeof(string) && p[1].ParameterType == npcCodeType &&
+                        p[2].ParameterType.IsAssignableFrom(typeof(List<string>)) && typeof(Delegate).IsAssignableFrom(p[3].ParameterType);
+                });
+            ConstructorInfo dialogConstructor = dialogType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(c =>
+                {
+                    ParameterInfo[] p = c.GetParameters();
+                    return p.Length == 4 && p[0].ParameterType == typeof(int) && p[1].ParameterType.IsAssignableFrom(dialogMessageType) &&
+                        typeof(Delegate).IsAssignableFrom(p[2].ParameterType) && typeof(Delegate).IsAssignableFrom(p[3].ParameterType);
+                });
+            if (messageConstructor == null || dialogConstructor == null) return false;
+
+            ParameterInfo[] mp = messageConstructor.GetParameters();
+            object npc = Enum.Parse(npcCodeType, "ASSISTANT", true);
+            IList responseList = new List<string>(choices);
+            Delegate responseHandler = CreateNativeDelegate(mp[3].ParameterType, "HandleNativeDialogResponse");
+            if (responseHandler == null) return false;
+            object messageObject = messageConstructor.Invoke(new object[] { message, npc, responseList, responseHandler });
+
+            ParameterInfo[] dp = dialogConstructor.GetParameters();
+            Delegate trigger = CreateNativeDelegate(dp[2].ParameterType, "NativeDialogTrigger");
+            Delegate ended = CreateNativeDelegate(dp[3].ParameterType, "NativeDialogEnded");
+            if (trigger == null || ended == null) return false;
+            int id = -700000000 + _nativeDialogSequence++;
+            object dialogObject = dialogConstructor.Invoke(new object[] { id, messageObject, trigger, ended });
+
+            _nativeDialogGirl = name;
+            _nativeDialogMode = mode;
+            _nativeDialogQueued = true;
+            dialogs.Add(dialogObject);
+            _nativeDialogAvailable = true;
+            return true;
+        }
+        catch (Exception e)
+        {
+            _nativeDialogQueued = false;
+            Logger.LogWarning("Dialogue natif indisponible, fenêtre de secours utilisée : " + e.Message);
+            return false;
+        }
+    }
+
+    private bool NativeDialogSystemReady()
+    {
+        try
+        {
+            Type dialogSystemType = FindType("DialogSystemBehavior, Assembly-CSharp");
+            Type unityObjectType = FindType("UnityEngine.Object, UnityEngine.CoreModule");
+            if (dialogSystemType == null || unityObjectType == null) return false;
+            MethodInfo find = unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "FindObjectOfType" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Type));
+            return find != null && find.Invoke(null, new object[] { dialogSystemType }) != null;
+        }
+        catch { return false; }
+    }
+
+    private Delegate CreateNativeDelegate(Type delegateType, string methodName)
+    {
+        MethodInfo method = GetType().GetMethod(methodName, BindingFlags.NonPublic | BindingFlags.Instance);
+        return method == null ? null : Delegate.CreateDelegate(delegateType, this, method, false);
+    }
+
+    private bool NativeDialogTrigger() { return _nativeDialogQueued; }
+    private void NativeDialogEnded() { _nativeDialogQueued = false; }
+
+    private void HandleNativeDialogResponse(int responseIndex)
+    {
+        string name = _nativeDialogGirl;
+        string mode = _nativeDialogMode;
+        GirlHealth health = GetHealth(name);
+        _nativeDialogQueued = false;
+        if (mode == "grossesse")
+        {
+            if (!health.PregnancyDecisionPending) return;
+            if (responseIndex == 0) ChoosePregnancyPlan(name, health, "keep");
+            else if (responseIndex == 1) ChoosePregnancyPlan(name, health, "orphanage");
+            else if (responseIndex == 2)
+            {
+                QueueNativeChoiceDialog(name, "interruption", "Confirmer l'interruption de grossesse pour " + name + " ? Les soins coûtent $400.", new[]
+                {
+                    "Confirmer l'interruption · $400",
+                    "Annuler et revenir aux choix"
+                });
+            }
+            else QueueNativePregnancyDialogFor(name);
+        }
+        else if (mode == "interruption")
+        {
+            if (responseIndex == 0)
+            {
+                ConfirmAbortion(name, health);
+                if (health.PregnancyDecisionPending) QueueNativePregnancyDialogFor(name);
+            }
+            else QueueNativePregnancyDialogFor(name);
+        }
     }
 
     private void DrawPregnancyDecision(int screenWidth, int screenHeight)

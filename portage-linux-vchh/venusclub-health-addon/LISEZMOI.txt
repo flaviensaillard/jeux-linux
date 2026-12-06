@@ -17,9 +17,10 @@ Grossesse et choix
 - La pilule se prescrit par fille ($100), puis coûte $5 par journée du jeu.
   Elle réduit fortement le risque de grossesse; la prévention de la clinique
   peut être combinée avec elle. Si le club ne peut plus payer, la pilule s'arrête.
-- Lorsqu'une grossesse est détectée, la fille interrompt le jeu pour annoncer
-  la nouvelle et demander conseil. La progression du calendrier se suspend
-  jusqu'au choix : la soutenir pour garder l'enfant, convenir d'un placement à
+- Lorsqu'une grossesse est détectée, le dialogue à choix du jeu est utilisé
+  quand son gestionnaire natif est disponible; sinon une fenêtre de secours
+  s'affiche. La progression du calendrier se suspend jusqu'au choix : la soutenir
+  pour garder l'enfant, convenir d'un placement à
   l'orphelinat après la naissance, ou lui conseiller une interruption ($400,
   confirmée dans une seconde fenêtre).
 - Une grossesse dure 10 journées du calendrier natif `GMClubData.day`.
