@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.5.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.6.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -40,6 +40,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool _prevention;
     private bool _nursery;
     private bool _windowOpen;
+    private object _nativeHealthEntryButton;
+    private object _nativeHealthEntryOwner;
+    private bool _nativeHealthEntryWarningLogged;
+    private DateTime _nextNativeHealthEntryAttemptUtc = DateTime.MinValue;
     private bool _nativeUiLoaded;
     private bool _nativeDialogAvailable;
     private bool _nativeDialogQueued;
@@ -101,6 +105,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void Update()
     {
+        EnsureNativeHealthEntryButton();
         SyncGirls();
         ProcessGameDay();
         if (HasPendingPregnancyDecision() && !_nativeDialogQueued)
@@ -112,7 +117,13 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
     }
 
-    private void OnDestroy() { SaveState(); }
+    private void OnDestroy()
+    {
+        SaveState();
+        DestroyUnityObject(_nativeHealthEntryButton);
+        _nativeHealthEntryButton = null;
+        _nativeHealthEntryOwner = null;
+    }
     private void OnApplicationQuit() { SaveState(); }
 
     private void OnGUI()
@@ -123,10 +134,13 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (!_nativeUiLoaded) LoadNativeUiTextures();
             bool pregnancyDecision = HasPendingPregnancyDecision();
             if (pregnancyDecision && !_nativeDialogAvailable) _windowOpen = true;
-            SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
-            if (Button(14, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
-                _windowOpen = !_windowOpen;
-            SetGuiColor(1f, 1f, 1f, 1f);
+            if (!NativeHealthEntryButtonAttached())
+            {
+                SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
+                if (Button(14, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
+                    _windowOpen = !_windowOpen;
+                SetGuiColor(1f, 1f, 1f, 1f);
+            }
             if (!_windowOpen && !pregnancyDecision) return;
 
             int sw = ScreenDimension("width", 1280);
@@ -134,6 +148,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             float x = Math.Max(12, (sw - 900) / 2f);
             float y = Math.Max(12, (sh - 650) / 2f);
             Box(x, y, 900, 650, "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
+            if (Button(x + 716, y + 5, 164, 28, "FERMER · SANTÉ")) _windowOpen = false;
             Label(x + 22, y + 38, 850, 24, "Suivi médical fictif · Les préférences fétichistes restent désactivées jusqu'à l'accord explicite de chaque fille.");
 
             DrawGlobalButtons(x, y);
@@ -668,6 +683,141 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         SaveState();
     }
 
+    private void EnsureNativeHealthEntryButton()
+    {
+        if (DateTime.UtcNow < _nextNativeHealthEntryAttemptUtc && !NativeHealthEntryButtonAttached()) return;
+        _nextNativeHealthEntryAttemptUtc = DateTime.UtcNow.AddSeconds(2);
+        object clone = null;
+        try
+        {
+            Type unityObjectType = FindType("UnityEngine.Object, UnityEngine.CoreModule");
+            Type clubType = FindType("ClubBehaviors, Assembly-CSharp");
+            if (unityObjectType == null || clubType == null) return;
+            MethodInfo find = unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "FindObjectOfType" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Type));
+            if (find == null) return;
+            object club = find.Invoke(null, new object[] { clubType });
+            if (!UnityObjectAlive(club))
+            {
+                _nativeHealthEntryButton = null;
+                _nativeHealthEntryOwner = null;
+                return;
+            }
+            if (_nativeHealthEntryOwner != null && _nativeHealthEntryOwner.Equals(club) && NativeHealthEntryButtonAttached()) return;
+
+            object source = GetMember(club, "staffDisplayButton");
+            object sourceTransform = GetMember(source, "transform");
+            object parent = GetMember(sourceTransform, "parent");
+            Type transformType = FindType("UnityEngine.Transform, UnityEngine.CoreModule");
+            if (!UnityObjectAlive(source) || parent == null || transformType == null) return;
+            MethodInfo instantiate = unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "Instantiate" && !m.ContainsGenericParameters && m.GetParameters().Length == 2 &&
+                    m.GetParameters()[0].ParameterType.IsAssignableFrom(source.GetType()) &&
+                    m.GetParameters()[1].ParameterType.IsAssignableFrom(parent.GetType()));
+            if (instantiate == null) return;
+            clone = instantiate.Invoke(null, new[] { source, parent });
+            if (!UnityObjectAlive(clone)) return;
+            WriteMember(clone, "name", "VenusClubHealthEntry");
+            object rect = GetMember(clone, "transform");
+            object oldPosition = GetMember(rect, "anchoredPosition");
+            Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
+            if (oldPosition != null && vector2Type != null)
+            {
+                float px = Convert.ToSingle(GetMember(oldPosition, "x"), CultureInfo.InvariantCulture) - 235f;
+                float py = Convert.ToSingle(GetMember(oldPosition, "y"), CultureInfo.InvariantCulture) - 125f;
+                object newPosition = Activator.CreateInstance(vector2Type, new object[] { px, py });
+                PropertyInfo anchoredPosition = rect.GetType().GetProperty("anchoredPosition", BindingFlags.Public | BindingFlags.Instance);
+                if (anchoredPosition != null && anchoredPosition.CanWrite) anchoredPosition.SetValue(rect, newPosition, null);
+            }
+
+            Type buttonType = FindType("UnityEngine.UI.Button, UnityEngine.UI");
+            MethodInfo getComponent = clone.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "GetComponent" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Type));
+            object button = buttonType == null || getComponent == null ? null : getComponent.Invoke(clone, new object[] { buttonType });
+            FieldInfo clickField = buttonType == null ? null : buttonType.GetField("m_OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (button == null || clickField == null) throw new MissingMemberException("Bouton Unity UI ou événement onClick absent.");
+            object clickEvent = Activator.CreateInstance(clickField.FieldType, true);
+            clickField.SetValue(button, clickEvent); // retire le callback du bouton dupliqué avant d'ajouter le nôtre
+            Type unityActionType = FindType("UnityEngine.Events.UnityAction, UnityEngine.CoreModule");
+            MethodInfo handler = GetType().GetMethod("OpenHealthPanelFromNativeButton", BindingFlags.NonPublic | BindingFlags.Instance);
+            MethodInfo addListener = clickEvent.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "AddListener" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == unityActionType);
+            Delegate callback = unityActionType == null || handler == null ? null : Delegate.CreateDelegate(unityActionType, this, handler, false);
+            if (callback == null || addListener == null) throw new MissingMethodException("UnityAction.AddListener indisponible.");
+            addListener.Invoke(clickEvent, new object[] { callback });
+
+            if (!SetNativeEntryButtonText(clone, "SANTÉ & FAMILLES"))
+                throw new MissingMemberException("Texte TextMeshPro du bouton introuvable.");
+            _nativeHealthEntryOwner = club;
+            _nativeHealthEntryButton = clone;
+            _nativeHealthEntryWarningLogged = false;
+        }
+        catch (Exception e)
+        {
+            if (UnityObjectAlive(clone)) DestroyUnityObject(clone);
+            _nativeHealthEntryButton = null;
+            if (!_nativeHealthEntryWarningLogged)
+            {
+                Logger.LogWarning("Bouton natif Santé & Familles indisponible; accès IMGUI de secours conservé : " + e.Message);
+                _nativeHealthEntryWarningLogged = true;
+            }
+        }
+    }
+
+    private bool NativeHealthEntryButtonAttached()
+    {
+        return UnityObjectAlive(_nativeHealthEntryButton);
+    }
+
+    private bool UnityObjectAlive(object target)
+    {
+        if (target == null) return false;
+        try
+        {
+            Type unityObjectType = FindType("UnityEngine.Object, UnityEngine.CoreModule");
+            MethodInfo equality = unityObjectType == null ? null : unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "op_Equality" && m.GetParameters().Length == 2);
+            return equality == null || !(bool)equality.Invoke(null, new object[] { target, null });
+        }
+        catch { return false; }
+    }
+
+    private void DestroyUnityObject(object target)
+    {
+        try
+        {
+            Type unityObjectType = FindType("UnityEngine.Object, UnityEngine.CoreModule");
+            MethodInfo destroy = unityObjectType == null ? null : unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "Destroy" && m.GetParameters().Length == 1 &&
+                    m.GetParameters()[0].ParameterType.IsAssignableFrom(target.GetType()));
+            if (destroy != null) destroy.Invoke(null, new[] { target });
+        }
+        catch { }
+    }
+
+    private bool SetNativeEntryButtonText(object gameObject, string text)
+    {
+        try
+        {
+            MethodInfo getComponents = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "GetComponentsInChildren" && m.GetParameters().Length == 2 &&
+                    m.GetParameters()[0].ParameterType == typeof(Type) && m.GetParameters()[1].ParameterType == typeof(bool));
+            Type tmpTextType = FindType("TMPro.TMP_Text, Unity.TextMeshPro");
+            Array components = getComponents == null || tmpTextType == null ? null :
+                getComponents.Invoke(gameObject, new object[] { tmpTextType, true }) as Array;
+            if (components == null) return false;
+            foreach (object component in components)
+            {
+                PropertyInfo textProperty = component.GetType().GetProperty("text", BindingFlags.Public | BindingFlags.Instance);
+                if (textProperty != null && textProperty.CanWrite) { textProperty.SetValue(component, text, null); return true; }
+            }
+        }
+        catch (Exception e) { Logger.LogDebug("Texte natif du bouton non modifié : " + e.Message); }
+        return false;
+    }
+
+    private void OpenHealthPanelFromNativeButton() { _windowOpen = true; }
+
     private void SyncGirls()
     {
         foreach (object girl in GetRecruitedGirls())
@@ -744,11 +894,18 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         ClientDemand demand = _instance._clientDemands.GetValue(__instance, delegate(object ignored)
         {
             ClientDemand created = new ClientDemand();
-            // Demandes rares et stables par client : les demandes n'empêchent pas les filles
-            // enceintes ou allaitantes de rester dans le circuit de travail du jeu.
+            bool pregnantAvailable = _instance._girls.Values.Any(g => g.PregnancyDays > 0 && !g.PregnancyDecisionPending);
+            bool lactatingAvailable = _instance._girls.Values.Any(g => g.LactationDays > 0);
+            if (!pregnantAvailable && !lactatingAvailable) return created;
+            // Demandes rares, stables par client et seulement si une fille correspondante
+            // est disponible dans le roster. La sélection du poste reste celle du jeu.
             int roll = Rng.Next(100);
-            if (roll < 6) created.Kind = "pregnancy";
-            else if (roll < 12) created.Kind = "lactation";
+            if (pregnantAvailable && lactatingAvailable)
+            {
+                if (roll < 6) created.Kind = "pregnancy";
+                else if (roll < 12) created.Kind = "lactation";
+            }
+            else if (roll < 12) created.Kind = pregnantAvailable ? "pregnancy" : "lactation";
             return created;
         });
         if (String.IsNullOrEmpty(demand.Kind)) return;

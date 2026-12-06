@@ -24,7 +24,11 @@ fenêtre IMGUI de secours reste prévue si le gestionnaire natif n'est pas prés
 Cette intégration par réflexion est compilée, mais elle nécessite encore un test
 en jeu pour confirmer la liaison des délégués et l'affichage réel des réponses.
 
-Travail visuel commencé dans le plugin :
+Intégration visuelle du plugin :
+- clonage dans la scène du club du bouton natif Staff Display, placement auprès
+  des raccourcis existants et remplacement de son action par l'ouverture du
+  panneau Santé & Familles; l'accès IMGUI ne reste visible qu'en secours si la
+  scène ou ses composants ne sont pas disponibles;
 - recherche au lancement des textures de boutons d'origine déjà chargées par
   Unity, sans embarquer ni redistribuer les fichiers du jeu;
 - icônes maison PNG transparentes (grossesse, contraception, cocktail lacté,
@@ -36,9 +40,9 @@ Demandes à conserver pour la suite
 ----------------------------------
 - Une fille enceinte, en post-partum ou en lactation n'est pas bloquée
   automatiquement par l'extension lorsqu'elle est affectée à un poste. Le hook
-  sur `Client.get_wants` ajoute, à une partie des clients, une demande visible
-  d'une fille enceinte ou allaitante; l'affectation reste manuelle via l'interface
-  native, ce qui évite de toucher à la logique de placement des cabines.
+  sur `Client.get_wants` ajoute, si une candidate correspondante est recrutée,
+  une demande visible à une partie des clients; l'affectation reste manuelle via
+  l'interface native, sans remplacer la logique de placement des cabines.
 - Le panneau permet de consentir à la collecte (une portion au plus par jour de
   jeu), de gérer le stock persistant et de servir un cocktail premium à $180.
   La vente appelle `GMClubData.EarnMoney`, consomme une portion et persiste le

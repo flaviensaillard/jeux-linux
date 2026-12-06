@@ -27,7 +27,9 @@ lance `./Lancer_VenusClub_Linux_Vanilla.sh`.
 
 3. Vérifications utiles
 -----------------------
-- Le jeu démarre et le bouton Santé & Familles ouvre le panneau.
+- Dans le club, le bouton natif Santé & Familles apparaît près des raccourcis
+  et ouvre le panneau. Si la scène reste inaccessible, le bouton IMGUI de
+  secours doit rester visible en haut à gauche.
 - Une fille enceinte ou en lactation peut être assignée à un poste; l'extension
   ne la bloque plus automatiquement.
 - Avec la fertilité active, une finition vaginale peut déclencher une grossesse

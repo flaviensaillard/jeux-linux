@@ -3,9 +3,11 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
 Corrupted Academy). Le lanceur Linux principal la démarre automatiquement.
-Le bouton « SANTÉ & FAMILLES » ouvre le panneau Unity de l'extension. Première
-passe graphique : le plugin réutilise à l'exécution les textures de boutons
-fuchsia/vert/argent déjà chargées par le jeu et embarque quatre icônes maison
+Dans le club, un bouton natif « SANTÉ & FAMILLES » est ajouté à côté des
+raccourcis du jeu; il ouvre le panneau de gestion de l'extension. Si la scène
+native ne peut pas être modifiée, un accès IMGUI de secours est affiché. Le
+plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà chargées
+par le jeu et embarque quatre icônes maison
 (grossesse, pilule, cocktail lacté, collecte de lait). Certains clients affichent
 une demande spéciale de fille enceinte ou allaitante; le joueur choisit ensuite
 manuellement une fille compatible dans l'interface du jeu. L'intégration des
@@ -31,8 +33,8 @@ Grossesse et choix
   3 jours de récupération et la lactation est suivie pendant 7 jours.
 - L'extension ne bloque pas l'affectation en cabine pendant la grossesse,
   le post-partum ou la lactation. Environ 12% des clients reçoivent une demande
-  spéciale (enceinte ou allaitante), affichée avec leur attente habituelle; le
-  joueur reste maître de l'affectation à une fille compatible. Un accouchement
+  spéciale (enceinte ou allaitante) si une fille correspondante est dans le
+  roster; elle s'ajoute à leur attente habituelle et l'affectation reste manuelle. Un accouchement
   peut donner des jumeaux : probabilité de 5% par grossesse.
 
 Bébés et compteurs
