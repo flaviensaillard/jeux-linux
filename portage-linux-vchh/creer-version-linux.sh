@@ -297,7 +297,10 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     exit 1
   fi
   "$VENV_DIR/bin/pip" install --quiet --upgrade pip
-  "$VENV_DIR/bin/pip" install --quiet UnityPy
+  "$VENV_DIR/bin/pip" install --quiet UnityPy dnfile
+fi
+if ! "$VENV_DIR/bin/python" -c 'import dnfile' >/dev/null 2>&1; then
+  "$VENV_DIR/bin/pip" install --quiet dnfile
 fi
 
 echo "[4/6] Patch des assets Unity vers StandaloneLinux64 (OpenGLCore + fenêtré 1280x720)..."

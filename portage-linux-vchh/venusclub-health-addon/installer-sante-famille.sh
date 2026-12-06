@@ -35,15 +35,15 @@ if [[ ! -f "$PATH_PATCHER" ]]; then
   echo "Correctif de chemins Linux absent : $PATH_PATCHER" >&2
   exit 2
 fi
-python3 "$PATH_PATCHER" "$GAME_ASSEMBLY"
 if [[ -x "$PORTAGE_DIR/.venv_unitypy/bin/python" ]]; then
   UNITYPY_PYTHON="$PORTAGE_DIR/.venv_unitypy/bin/python"
-elif python3 -c 'import UnityPy' >/dev/null 2>&1; then
+elif python3 -c 'import UnityPy, dnfile' >/dev/null 2>&1; then
   UNITYPY_PYTHON="$(command -v python3)"
 else
-  echo "UnityPy est requis pour corriger les assets; crée d'abord le portage ou installe UnityPy (python3 -m pip install UnityPy)." >&2
+  echo "UnityPy et dnfile sont requis. Lance d'abord creer-version-linux.sh ou installe-les dans le même environnement Python." >&2
   exit 2
 fi
+"$UNITYPY_PYTHON" "$PATH_PATCHER" "$GAME_ASSEMBLY"
 "$UNITYPY_PYTHON" "$PORTAGE_DIR/patch_vchh_main_menu_order.py" "$GAME_ASSETS"
 
 if [[ ! -x "$DEST/run_bepinex.sh" ]]; then
