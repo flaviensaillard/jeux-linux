@@ -442,14 +442,19 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         if (_instance == null || __instance == null) return true;
         object dragged = GetMember(__instance, "itemDragged");
-        object girl = GetMember(dragged, "girl");
+        object girl = dragged != null && dragged.GetType().Name == "GirlClass" ? dragged : GetMember(dragged, "girl");
         if (girl == null && dragged != null)
         {
             try
             {
                 MethodInfo getComponent = dragged.GetType().GetMethod("GetComponent", new[] { typeof(string) });
-                object handler = getComponent == null ? null : getComponent.Invoke(dragged, new object[] { "BoothGamePortraitClickHandler" });
-                girl = GetMember(handler, "girl");
+                string[] componentNames = { "BoothGamePortraitClickHandler", "BoothGamePortraitData", "BoothGameBoothPortraitClickHandler" };
+                foreach (string componentName in componentNames)
+                {
+                    object handler = getComponent == null ? null : getComponent.Invoke(dragged, new object[] { componentName });
+                    girl = GetMember(handler, "girl");
+                    if (girl != null) break;
+                }
             }
             catch { }
         }
