@@ -22,6 +22,6 @@ mkdir -p "$OUT/stub" "$OUT/plugin" "$HERE/release"
 dotnet build "$HERE/UnityCoreStub/UnityCoreStub.csproj" -c Release -o "$OUT/stub"
 dotnet build "$HERE/VenusClubHealthAddon.csproj" -c Release -o "$OUT/plugin" \
   -p:BepInExDir="$BEPINEX_DIR" \
-  -p:UnityCoreStubPath="$OUT/stub/UnityEngine.CoreModule.dll"
+  -p:UnityCoreStubPath="$OUT/stub/UnityEngine.dll"
 cp "$OUT/plugin/VenusClubHealth.dll" "$HERE/release/VenusClubHealth.dll"
 echo "Plugin prêt : $HERE/release/VenusClubHealth.dll"

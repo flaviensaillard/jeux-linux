@@ -37,7 +37,7 @@ jobs:
           --configuration Release
           --output "$RUNNER_TEMP/plugin"
           -p:BepInExDir="$RUNNER_TEMP/bepinex/BepInEx/core"
-          -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.CoreModule.dll"
+          -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.dll"
       - name: Verify plugin output
         run: test -s "$RUNNER_TEMP/plugin/VenusClubHealth.dll"
       - uses: actions/upload-artifact@v4
