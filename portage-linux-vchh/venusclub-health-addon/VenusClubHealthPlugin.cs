@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.7")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.8")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1060,6 +1060,18 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             Logger.LogInfo("Correction du lien portrait/fille activée (" + portraitSetHooks + " setters). ");
 
+            MethodInfo listGuard = GetType().GetMethod("GuardGirlListIndexException", BindingFlags.NonPublic | BindingFlags.Static);
+            int guardedGirlLists = 0;
+            foreach (string typeName in new[] { "RecruitmentDisplay", "StaffDisplayBehaviors" })
+            {
+                Type displayType = FindType(typeName + ", Assembly-CSharp");
+                MethodInfo updateList = displayType == null ? null : displayType.GetMethod("UpdateGirlList", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                if (updateList == null || listGuard == null) continue;
+                ApplyFinalizerPatch(harmony, patchMethod, hmCtor, updateList, listGuard);
+                guardedGirlLists++;
+            }
+            Logger.LogInfo("Protection contre les index de liste hors limites active (" + guardedGirlLists + " listes). ");
+
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
@@ -1086,6 +1098,23 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object hm = hmCtor.Invoke(new object[] { hook });
         object[] args = prefix ? new object[] { method, hm, null, null, null } : new object[] { method, null, hm, null, null };
         patch.Invoke(harmony, args);
+    }
+
+    private static void ApplyFinalizerPatch(object harmony, MethodInfo patch, ConstructorInfo hmCtor, MethodInfo method, MethodInfo finalizer)
+    {
+        object hm = hmCtor.Invoke(new object[] { finalizer });
+        patch.Invoke(harmony, new object[] { method, null, null, null, hm });
+    }
+
+    private static Exception GuardGirlListIndexException(Exception __exception)
+    {
+        if (__exception is ArgumentOutOfRangeException || __exception is IndexOutOfRangeException)
+        {
+            if (_instance != null)
+                _instance.Logger.LogWarning("Index de liste filles invalide ignoré; affichage de la liste possiblement incomplet.");
+            return null;
+        }
+        return __exception;
     }
 
     private static bool LoadLocalFileImage(object[] __args, ref IEnumerator __result)
