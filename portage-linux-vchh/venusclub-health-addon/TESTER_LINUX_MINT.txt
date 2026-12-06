@@ -1,0 +1,47 @@
+TEST RAPIDE — VENUS'S CLUB HAPPY HOUR SOUS LINUX MINT
+====================================================
+
+Tu peux tester la version actuelle dès maintenant : la DLL compilée par la CI
+contient quatre icônes et l'extension n'a pas besoin d'être recompilée sur Mint.
+Il faut un portage Linux Venus Club déjà converti.
+
+1. Installer dans un portage existant
+-------------------------------------
+Depuis la racine du dépôt, dans un Terminal :
+
+  ./portage-linux-vchh/venusclub-health-addon/installer-sante-famille.sh \
+    "$HOME/Jeux/VenusClub-Linux"
+
+Remplace le chemin par celui de ton jeu. Les guillemets sont importants si le
+chemin contient des espaces. L'installateur ajoute BepInEx si le portage ne l'a
+pas encore, puis copie la DLL et crée les lanceurs.
+
+2. Lancer et relever le résultat
+--------------------------------
+  cd "$HOME/Jeux/VenusClub-Linux"
+  ./Lancer_VenusClub_Linux.sh
+
+Le journal BepInEx est dans `BepInEx/LogOutput.log`; le journal Unity est dans
+`player_launch.log`. Pour revenir à une partie sans extension, ferme le jeu puis
+lance `./Lancer_VenusClub_Linux_Vanilla.sh`.
+
+3. Vérifications utiles
+-----------------------
+- Le jeu démarre et le bouton Santé & Familles ouvre le panneau.
+- Une fille enceinte ou en lactation peut être assignée à un poste; l'extension
+  ne la bloque plus automatiquement.
+- Avec la fertilité active, une finition vaginale peut déclencher une grossesse
+  (événement aléatoire). Le calendrier du club se suspend pendant la décision.
+- Note si les réponses apparaissent dans le dialogue à portraits du jeu ou dans
+  la fenêtre de secours. Essaie garder, orphelinat et interruption; cette
+  dernière demande une seconde confirmation et $400.
+- Après une naissance et pendant la lactation, enregistre l'accord de collecte,
+  puis utilise le bouton illustré. Une seule portion par fille et par journée
+  de jeu s'ajoute au stock persistant du bar.
+- Quitte puis relance le jeu et vérifie que le stock et les choix sont conservés.
+
+La demande spécialisée des clients et la vente effective des cocktails premium
+ne sont pas encore implémentées. Le test porte uniquement sur les fonctions
+actuellement livrées. Fais une copie de ta sauvegarde avant les essais. Pour
+retirer l'extension, enlève `BepInEx/plugins/VenusClubHealth/VenusClubHealth.dll`;
+le fichier d'état séparé est `BepInEx/config/VenusClubHealth.sav`.
