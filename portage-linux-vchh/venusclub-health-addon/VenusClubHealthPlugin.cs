@@ -130,11 +130,24 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     }
     private void OnApplicationQuit() { SaveState(); }
 
+    private bool ClubSceneIsActive()
+    {
+        try
+        {
+            Type unityObjectType = FindType("UnityEngine.Object, UnityEngine.CoreModule");
+            Type clubType = FindType("ClubBehaviors, Assembly-CSharp");
+            MethodInfo find = unityObjectType == null ? null : unityObjectType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "FindObjectOfType" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Type));
+            return find != null && UnityObjectAlive(find.Invoke(null, new object[] { clubType }));
+        }
+        catch { return false; }
+    }
+
     private void OnGUI()
     {
         try
         {
-            if (ClubData() == null) return;
+            if (ClubData() == null && !ClubSceneIsActive()) return;
             if (!_nativeUiLoaded) LoadNativeUiTextures();
             bool pregnancyDecision = HasPendingPregnancyDecision();
             if (pregnancyDecision && !_nativeDialogAvailable) _windowOpen = true;
