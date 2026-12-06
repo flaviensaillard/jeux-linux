@@ -5,10 +5,11 @@ on:
   push:
     paths:
       - 'portage-linux-vchh/venusclub-health-addon/**'
+      - '!portage-linux-vchh/venusclub-health-addon/release/**'
       - '.github/workflows/build-vchh-health-addon.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -38,8 +39,23 @@ jobs:
           --output "$RUNNER_TEMP/plugin"
           -p:BepInExDir="$RUNNER_TEMP/bepinex/BepInEx/core"
           -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.dll"
-      - name: Verify plugin output
-        run: test -s "$RUNNER_TEMP/plugin/VenusClubHealth.dll"
+      - name: Verify and stage distributable DLL
+        run: |
+          test -s "$RUNNER_TEMP/plugin/VenusClubHealth.dll"
+          mkdir -p portage-linux-vchh/venusclub-health-addon/release
+          cp "$RUNNER_TEMP/plugin/VenusClubHealth.dll" portage-linux-vchh/venusclub-health-addon/release/VenusClubHealth.dll
+      - name: Publish compiled DLL on the current branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add portage-linux-vchh/venusclub-health-addon/release/VenusClubHealth.dll
+          if git diff --cached --quiet; then
+            echo "Compiled DLL is already current."
+            exit 0
+          fi
+          git commit -m "Build Venus Club Health Add-on for Linux"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v4
         with:
           name: VenusClubHealth-Linux
