@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.13")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.14")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -111,7 +111,6 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void Update()
     {
-        EnsureNativeHealthEntryButton();
         SyncGirls();
         ProcessGameDay();
         if (HasPendingPregnancyDecision() && !_nativeDialogQueued)
@@ -155,11 +154,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (pregnancyDecision && !_nativeDialogAvailable) _windowOpen = true;
             int sw = ScreenDimension("width", 1280);
             int sh = ScreenDimension("height", 720);
-            float healthEntryX = Math.Max(14f, sw * 0.47f);
+            float healthEntryX = Math.Max(14f, sw * 0.42f);
             if (!NativeHealthEntryButtonAttached())
             {
                 SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
-                if (Button(healthEntryX, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
+                if (Button(healthEntryX, 14, 176, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
                     _windowOpen = !_windowOpen;
                 SetGuiColor(1f, 1f, 1f, 1f);
             }
@@ -1081,6 +1080,31 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             MethodInfo patchMethod = patchMethods.FirstOrDefault(m => m.Name == "Patch" && m.GetParameters().Length == 5);
             if (patchMethod == null) { Logger.LogWarning("Harmony Patch method introuvable."); return; }
 
+            int blockedInputModules = 0;
+            foreach (string inputTypeName in new[]
+            {
+                "UnityEngine.EventSystems.StandaloneInputModule, UnityEngine.UI",
+                "UnityEngine.EventSystems.TouchInputModule, UnityEngine.UI",
+                "UnityEngine.InputSystem.UI.InputSystemUIInputModule, Unity.InputSystem"
+            })
+            {
+                try
+                {
+                    Type inputType = FindType(inputTypeName);
+                    MethodInfo process = inputType == null ? null : inputType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                        .FirstOrDefault(m => m.Name == "Process" && m.GetParameters().Length == 0 && !m.IsAbstract);
+                    MethodInfo inputGuard = GetType().GetMethod("ShouldProcessUnderlyingUi", BindingFlags.NonPublic | BindingFlags.Static);
+                    if (process == null || inputGuard == null) continue;
+                    ApplyPatch(harmony, patchMethod, hmCtor, process, inputGuard, true);
+                    blockedInputModules++;
+                }
+                catch (Exception e) { Logger.LogWarning("Blocage d'un module de clic Unity indisponible : " + e.GetType().Name); }
+            }
+            if (blockedInputModules > 0)
+                Logger.LogInfo("Entrées UI du jeu suspendues pendant l'ouverture du panneau Santé afin d'éviter les clics traversants (" + blockedInputModules + " modules). ");
+            else
+                Logger.LogWarning("Aucun module EventSystem intercepté : les clics traversants peuvent subsister.");
+
             Type textureRequestType = FindType("UnityEngine.Networking.UnityWebRequestTexture");
             MethodInfo imageUrlPrefix = GetType().GetMethod("NormalizeLocalImageUrl", BindingFlags.NonPublic | BindingFlags.Static);
             int imageUrlHooks = 0;
@@ -1326,6 +1350,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             current = match;
         }
         return File.Exists(current) || Directory.Exists(current) ? Path.GetFullPath(current) : null;
+    }
+
+    private static bool ShouldProcessUnderlyingUi()
+    {
+        // The add-on's IMGUI controls are drawn above Unity uGUI. Stop the
+        // underlying EventSystem while the modal overlay is open so a click
+        // cannot activate the game button visually behind it.
+        return _instance == null || !_instance._windowOpen;
     }
 
     private static void ApplyPatch(object harmony, MethodInfo patch, ConstructorInfo hmCtor, MethodInfo method, MethodInfo hook, bool prefix)

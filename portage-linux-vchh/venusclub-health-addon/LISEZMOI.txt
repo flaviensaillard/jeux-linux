@@ -2,18 +2,20 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.13 conserve le bouton d'accès avant
-« Nobody » et l'accès de secours lorsque le bouton natif est masqué. Pour les
-vignettes Travail/Repos, elle charge maintenant le portrait directement depuis
-le dossier de la fille associée à chaque vignette, plutôt que de réutiliser son
-sprite déjà chargé. Cette correction n'a pas encore été vérifiée en jeu. Les
-chemins locaux des images et vidéos sont résolus sans tenir compte de la casse. La lecture vidéo conserve
-un chemin absolu Linux; les fichiers non vidéo sont retirés des galeries et
-les choix sont triés de façon stable. Les vidéos WebM peuvent être converties
+Corrupted Academy). La version 1.7.14 place l'accès Santé & Familles dans la
+barre supérieure, avant « Nobody » et à l'écart du compteur d'argent, au lieu
+du bouton cloné qui se retrouvait derrière Missions/Rendez-vous. Le panneau
+IMGUI bloque désormais le traitement des clics par les modules UI du jeu tant
+qu'il est ouvert, afin qu'un clic ne déclenche pas un bouton situé derrière.
+Pour les vignettes Travail/Repos, il charge le portrait depuis le dossier de la
+fille associée à chaque vignette plutôt que de réutiliser son sprite déjà chargé.
+Ces changements n'ont pas encore été vérifiés en jeu. Les chemins locaux des
+images et vidéos sont résolus sans tenir compte de la casse. La lecture vidéo
+conserve un chemin absolu Linux; les fichiers non vidéo sont retirés des galeries
+et les choix sont triés de façon stable. Les vidéos WebM peuvent être converties
 en MP4 sans supprimer les originaux avec `../convert-girlpack-webm-linux.sh`.
-Le lanceur Linux principal la démarre automatiquement. Dans le club, le bouton natif « SANTÉ & FAMILLES » ouvre le
-panneau de gestion de l'extension. Si la scène
-native ne peut pas être modifiée, un accès IMGUI de secours est affiché. Le
+Le lanceur Linux principal démarre l'extension. Dans le club, le bouton Santé &
+Familles ouvre le panneau de gestion. Le
 plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà chargées
 par le jeu et embarque quatre icônes maison
 (grossesse, pilule, cocktail lacté, collecte de lait). Certains clients affichent
