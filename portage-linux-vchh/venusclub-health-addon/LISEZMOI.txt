@@ -76,10 +76,11 @@ usage si tu veux conserver ces modifications.
 Installation
 ------------
 Le portage `creer-version-linux.sh` installe le plugin compilé depuis
-`release/VenusClubHealth.dll`. La version Linux principale lance BepInEx avec
-l'extension; `Lancer_VenusClub_Linux_Vanilla.sh` démarre le jeu sans elle.
-La traduction reste facultative avec `--sans-fr`; `--sans-plugin` désactive
-l'extension.
+`release/VenusClubHealth.dll`. Si `Lancer_VenusClub_Linux_FR.sh` existe, c'est
+le lanceur à utiliser pour garder la traduction française avec BepInEx et
+l'extension. `Lancer_VenusClub_Linux.sh` est le lanceur intégré non traduit;
+`Lancer_VenusClub_Linux_Vanilla.sh` démarre le jeu sans extension. La traduction
+reste facultative avec `--sans-fr`; `--sans-plugin` désactive l'extension.
 
 Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
   ./installer-sante-famille.sh /chemin/vers/VenusClub-Linux

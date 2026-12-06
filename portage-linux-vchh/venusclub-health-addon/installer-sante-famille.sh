@@ -77,5 +77,9 @@ EOF
 chmod +x "$DEST/Lancer_VenusClub_Linux.sh"
 
 echo "Extension Santé & Familles installée dans : $DEST/BepInEx/plugins/VenusClubHealth"
-echo "Lancement intégré : cd \"$DEST\" && ./Lancer_VenusClub_Linux.sh"
-echo "Lancement vanilla : cd \"$DEST\" && ./Lancer_VenusClub_Linux_Vanilla.sh"
+if [[ -x "$DEST/Lancer_VenusClub_Linux_FR.sh" ]]; then
+  echo "Lancement français (traduction + extension) : cd \"$DEST\" && ./Lancer_VenusClub_Linux_FR.sh"
+else
+  echo "Lancement intégré : cd \"$DEST\" && ./Lancer_VenusClub_Linux.sh"
+fi
+echo "Lancement vanilla (sans extension) : cd \"$DEST\" && ./Lancer_VenusClub_Linux_Vanilla.sh"
