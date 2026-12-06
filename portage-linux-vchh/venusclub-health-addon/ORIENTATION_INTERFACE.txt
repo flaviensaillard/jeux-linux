@@ -29,9 +29,9 @@ Intégration visuelle du plugin :
   la barre supérieure juste avant « Nobody » et remplacement de son action par
   l'ouverture du panneau Santé & Familles; l'accès IMGUI de secours utilise le
   même emplacement si la scène ou ses composants ne sont pas disponibles;
-- normalisation des URL file:// des portraits (séparateurs, espaces et accents)
-  avant leur requête sur Linux, les chemins étant construits pour Windows dans
-  le jeu original;
+- pour les girlpacks locaux, chargement direct depuis le disque des portraits
+  PNG/JPG et création d'un Sprite Unity, en contournant le chemin file:// qui
+  échoue dans libcurl Linux; les URL externes gardent le chargeur original;
 - recherche au lancement des textures de boutons d'origine déjà chargées par
   Unity, sans embarquer ni redistribuer les fichiers du jeu;
 - icônes maison PNG transparentes (grossesse, contraception, cocktail lacté,

@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.2")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.3")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1031,6 +1031,18 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             else
                 Logger.LogWarning("Correctif URL portraits indisponible : UnityWebRequestTexture.GetTexture introuvable.");
 
+            Type functionsType = FindType("StaticFunctions, Assembly-CSharp");
+            MethodInfo localImageLoader = functionsType == null ? null : functionsType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "LoadImageFromURL" && m.GetParameters().Length == 5);
+            MethodInfo localImagePrefix = GetType().GetMethod("LoadLocalFileImage", BindingFlags.NonPublic | BindingFlags.Static);
+            if (localImageLoader != null && localImagePrefix != null)
+            {
+                ApplyPatch(harmony, patchMethod, hmCtor, localImageLoader, localImagePrefix, true);
+                Logger.LogInfo("Chargement direct des portraits locaux activé pour Linux.");
+            }
+            else
+                Logger.LogWarning("Chargeur local des portraits indisponible : StaticFunctions.LoadImageFromURL introuvable.");
+
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
@@ -1057,6 +1069,79 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object hm = hmCtor.Invoke(new object[] { hook });
         object[] args = prefix ? new object[] { method, hm, null, null, null } : new object[] { method, null, hm, null, null };
         patch.Invoke(harmony, args);
+    }
+
+    private static bool LoadLocalFileImage(object[] __args, ref IEnumerator __result)
+    {
+        if (Path.DirectorySeparatorChar != '/' || __args == null || __args.Length < 3 || __args[2] == null)
+            return true;
+
+        string firstUrl = __args[0] as string;
+        string secondUrl = __args[1] as string;
+        string firstPath = LocalPathFromFileUrl(firstUrl);
+        string secondPath = LocalPathFromFileUrl(secondUrl);
+        string imagePath = new[] { firstPath, secondPath }.FirstOrDefault(p => !String.IsNullOrEmpty(p) && File.Exists(p));
+        if (imagePath == null) return true;
+
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(imagePath);
+            Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+            Type rectType = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
+            Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
+            Type spriteType = FindType("UnityEngine.Sprite, UnityEngine.CoreModule");
+            if (textureType == null || rectType == null || vector2Type == null || spriteType == null) return true;
+
+            object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
+            MethodInfo loadImage = textureType.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 1 && m.GetParameters()[0].ParameterType == typeof(byte[]));
+            if (loadImage == null) return true;
+            ParameterInfo[] loadParameters = loadImage.GetParameters();
+            object[] loadArguments = loadParameters.Length == 1 ? new object[] { bytes } : new object[] { bytes, false };
+            object loaded = loadImage.Invoke(texture, loadArguments);
+            if (loaded is bool && !(bool)loaded) return true;
+
+            float width = Convert.ToSingle(GetMember(texture, "width"), CultureInfo.InvariantCulture);
+            float height = Convert.ToSingle(GetMember(texture, "height"), CultureInfo.InvariantCulture);
+            object rect = Activator.CreateInstance(rectType, new object[] { 0f, 0f, width, height });
+            object pivot = Activator.CreateInstance(vector2Type, new object[] { 0.5f, 0.5f });
+            MethodInfo createSprite = spriteType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "Create" && m.GetParameters().Length == 4 &&
+                    m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
+                    m.GetParameters()[1].ParameterType == rectType &&
+                    m.GetParameters()[2].ParameterType == vector2Type &&
+                    m.GetParameters()[3].ParameterType == typeof(float));
+            if (createSprite == null) return true;
+            object sprite = createSprite.Invoke(null, new object[] { texture, rect, pivot, 100f });
+            PropertyInfo imageSprite = __args[2].GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
+            if (sprite == null || imageSprite == null || !imageSprite.CanWrite) return true;
+            imageSprite.SetValue(__args[2], sprite, null);
+
+            if (imagePath.IndexOf("/Elsa Jean/", StringComparison.OrdinalIgnoreCase) >= 0 && _instance != null)
+                _instance.Logger.LogInfo("Portrait Elsa Jean chargé depuis le fichier local : " + Path.GetFileName(imagePath));
+            __result = new CompletedEnumerator();
+            return false;
+        }
+        catch (Exception e)
+        {
+            if (_instance != null) _instance.Logger.LogWarning("Chargement local du portrait impossible : " + e.GetType().Name);
+            return true;
+        }
+    }
+
+    private static string LocalPathFromFileUrl(string url)
+    {
+        if (String.IsNullOrEmpty(url) || !url.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) return null;
+        string path = url.Substring("file:///".Length);
+        while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
+        return "/" + Uri.UnescapeDataString(path);
+    }
+
+    private sealed class CompletedEnumerator : IEnumerator
+    {
+        public object Current { get { return null; } }
+        public bool MoveNext() { return false; }
+        public void Reset() { }
     }
 
     private static void NormalizeLocalImageUrl(ref string __0)
