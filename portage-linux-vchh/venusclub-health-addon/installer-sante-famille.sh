@@ -54,8 +54,22 @@ if [[ ! -x "$DEST/run_bepinex.sh" ]]; then
   unzip -o -q "$TMP/bepinex.zip" -d "$DEST"
 fi
 
-mkdir -p "$DEST/BepInEx/plugins/VenusClubHealth"
-install -m 0644 "$PLUGIN" "$DEST/BepInEx/plugins/VenusClubHealth/VenusClubHealth.dll"
+PLUGIN_ROOT="$DEST/BepInEx/plugins"
+PLUGIN_DIR="$PLUGIN_ROOT/VenusClubHealth"
+PLUGIN_TARGET="$PLUGIN_DIR/VenusClubHealth.dll"
+PLUGIN_BACKUP_STAMP="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$PLUGIN_DIR"
+while IFS= read -r -d '' old_plugin; do
+  if [[ "$old_plugin" != "$PLUGIN_TARGET" ]]; then
+    cp -a "$old_plugin" "$old_plugin.bak.$PLUGIN_BACKUP_STAMP"
+    rm -- "$old_plugin"
+  fi
+done < <(find "$PLUGIN_ROOT" -type f -iname 'VenusClubHealth*.dll' -print0)
+if [[ -f "$PLUGIN_TARGET" ]]; then
+  cp -a "$PLUGIN_TARGET" "$PLUGIN_TARGET.bak.$PLUGIN_BACKUP_STAMP"
+fi
+install -m 0644 "$PLUGIN" "$PLUGIN_TARGET"
+echo "Anciennes copies du plugin conservées en .bak; une seule DLL active sera chargée."
 chmod +x "$DEST/run_bepinex.sh" "$DEST/${APP_NAME}.x86_64"
 
 if [[ ! -e "$DEST/Lancer_VenusClub_Linux_Vanilla.sh" ]]; then
