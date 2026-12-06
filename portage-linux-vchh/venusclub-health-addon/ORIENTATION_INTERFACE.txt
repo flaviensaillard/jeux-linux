@@ -31,10 +31,10 @@ Travail visuel commencé dans le plugin :
 
 Demandes à conserver pour la suite
 ----------------------------------
-- Une fille enceinte ou en période de lactation peut continuer à travailler si
-  elle le souhaite et selon son état; ne pas la bloquer automatiquement de toute
-  activité. Prévoir des clientes/clients qui recherchent expressément une fille
-  enceinte ou qui produit du lait, et une affectation de poste compatible.
+- Une fille enceinte, en post-partum ou en lactation n'est plus bloquée
+  automatiquement par l'extension lorsqu'elle est affectée à un poste. Prévoir
+  ensuite des clientes/clients qui recherchent expressément une fille enceinte ou
+  qui produit du lait, avec demande et affectation compatibles.
 - La production de lait doit pouvoir être utilisée au bar dans des cocktails
   spéciaux vendus plus cher; suivre production, stocks/ventes et revenus dans
   l'économie du club. Faire apparaître cette prestation avec l'icône du cocktail.

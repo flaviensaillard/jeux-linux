@@ -25,10 +25,10 @@ Grossesse et choix
 - Une grossesse dure 10 journées du calendrier natif `GMClubData.day`.
   Le suivi prénatal coûte $200 par visite. Après la naissance, la fille observe
   3 jours de récupération et la lactation est suivie pendant 7 jours.
-- À ce stade, les filles enceintes ou en récupération sont encore bloquées à
-  l'assignation cabine. La possibilité de travailler volontairement et de répondre
-  à une clientèle spécialisée est une évolution demandée, à traiter ensuite.
-  Un accouchement peut donner des jumeaux : probabilité de 5% par grossesse.
+- L'extension ne bloque plus automatiquement l'affectation en cabine pendant
+  la grossesse, le post-partum ou la lactation. Les demandes de clientèle
+  spécialisée enceinte/allaitante restent à intégrer. Un accouchement peut donner
+  des jumeaux : probabilité de 5% par grossesse.
 
 Bébés et compteurs
 ------------------

@@ -174,7 +174,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         Label(x + 76, top + 112, 471, 22, "Lactation : " + health.LactationDays + " jour(s) restant(s)");
         string infection = health.Screened ? (String.IsNullOrEmpty(health.Infection) ? "aucune infection détectée" : health.Infection) : "dépistage non effectué";
         Label(x + 42, top + 136, 505, 22, "IST : " + infection);
-        Label(x + 42, top + 160, 505, 22, "Congé maternité : " + (health.PregnancyDays > 0 || health.PostpartumDays > 0 ? "oui" : "non") + "  ·  Enfants nés pour elle : " + health.BabiesBorn);
+        string workStatus = health.PregnancyDays > 0 ? "grossesse · poste accessible" :
+            health.PostpartumDays > 0 ? "post-partum · poste accessible" :
+            health.LactationDays > 0 ? "lactation · poste accessible" : "poste accessible";
+        Label(x + 42, top + 160, 505, 22, "Activité : " + workStatus + "  ·  Enfants nés : " + health.BabiesBorn);
 
         float row = top + 195;
         if (_clinic && Button(x + 42, row, 165, 34, "DÉPISTER · $100")) TestGirl(name, health);
@@ -525,7 +528,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             Type harmonyType = FindType("HarmonyLib.Harmony, 0Harmony");
             Type harmonyMethodType = FindType("HarmonyLib.HarmonyMethod, 0Harmony");
-            if (harmonyType == null || harmonyMethodType == null) { Logger.LogWarning("Harmony introuvable, risques de cabine désactivés."); return; }
+            if (harmonyType == null || harmonyMethodType == null) { Logger.LogWarning("Harmony introuvable, hooks de santé désactivés."); return; }
             object harmony = Activator.CreateInstance(harmonyType, new object[] { PluginId });
             ConstructorInfo hmCtor = harmonyMethodType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
                 .FirstOrDefault(c => { ParameterInfo[] p = c.GetParameters(); return p.Length == 1 && typeof(MethodInfo).IsAssignableFrom(p[0].ParameterType); });
@@ -543,13 +546,6 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     MethodInfo original = endType.GetMethod(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
                     if (original != null) ApplyPatch(harmony, patchMethod, hmCtor, original, prefix, true);
                 }
-            }
-            Type dragType = FindType("BoothGameDragHandler, Assembly-CSharp");
-            if (dragType != null)
-            {
-                MethodInfo original = dragType.GetMethod("AssignGirlToBooth", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                MethodInfo prefix = GetType().GetMethod("BeforeAssignGirl", BindingFlags.NonPublic | BindingFlags.Static);
-                if (original != null) ApplyPatch(harmony, patchMethod, hmCtor, original, prefix, true);
             }
         }
         catch (Exception e) { Logger.LogWarning("Hooks Unity non installés : " + e.Message); }
@@ -600,35 +596,6 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             _instance._notice = name + " souhaite parler avec vous de sa grossesse.";
         }
         _instance.SaveState();
-    }
-
-    private static bool BeforeAssignGirl(object __instance)
-    {
-        if (_instance == null || __instance == null) return true;
-        object dragged = GetMember(__instance, "itemDragged");
-        object girl = dragged != null && dragged.GetType().Name == "GirlClass" ? dragged : GetMember(dragged, "girl");
-        if (girl == null && dragged != null)
-        {
-            try
-            {
-                MethodInfo getComponent = dragged.GetType().GetMethod("GetComponent", new[] { typeof(string) });
-                string[] componentNames = { "BoothGamePortraitClickHandler", "BoothGamePortraitData", "BoothGameBoothPortraitClickHandler" };
-                foreach (string componentName in componentNames)
-                {
-                    object handler = getComponent == null ? null : getComponent.Invoke(dragged, new object[] { componentName });
-                    girl = GetMember(handler, "girl");
-                    if (girl != null) break;
-                }
-            }
-            catch { }
-        }
-        if (girl == null) return true;
-        string name = GetGirlName(girl);
-        if (String.IsNullOrEmpty(name)) return true;
-        GirlHealth health = _instance.GetHealth(name);
-        if (health.PregnancyDays <= 0 && health.PostpartumDays <= 0) return true;
-        _instance._notice = name + " est en congé maternité/récupération et ne peut pas être assignée à une cabine.";
-        return false;
     }
 
     private bool Spend(int amount)
