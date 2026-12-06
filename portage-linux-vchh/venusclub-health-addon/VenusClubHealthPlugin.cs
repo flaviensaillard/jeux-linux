@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.1")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -135,17 +135,17 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (!_nativeUiLoaded) LoadNativeUiTextures();
             bool pregnancyDecision = HasPendingPregnancyDecision();
             if (pregnancyDecision && !_nativeDialogAvailable) _windowOpen = true;
+            int sw = ScreenDimension("width", 1280);
+            int sh = ScreenDimension("height", 720);
+            float healthEntryX = Math.Max(14f, sw * 0.47f);
             if (!NativeHealthEntryButtonAttached())
             {
                 SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
-                if (Button(14, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
+                if (Button(healthEntryX, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
                     _windowOpen = !_windowOpen;
                 SetGuiColor(1f, 1f, 1f, 1f);
             }
             if (!_windowOpen && !pregnancyDecision) return;
-
-            int sw = ScreenDimension("width", 1280);
-            int sh = ScreenDimension("height", 720);
             float x = Math.Max(12, (sw - 900) / 2f);
             float y = Math.Max(12, (sh - 650) / 2f);
             Box(x, y, 900, 650, _cheatMenuOpen ? "VENUS'S CLUB  ·  MENU DE TRICHE" : "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
@@ -848,7 +848,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
             if (oldPosition != null && vector2Type != null)
             {
-                float px = Convert.ToSingle(GetMember(oldPosition, "x"), CultureInfo.InvariantCulture) - 235f;
+                float oldX = Convert.ToSingle(GetMember(oldPosition, "x"), CultureInfo.InvariantCulture);
+                float targetX = Math.Max(14f, ScreenDimension("width", 1280) * 0.47f);
+                // Le clone était ancré à x≈14, au-dessus du compteur d'argent.
+                // Le déplacer avant le libellé Nobody dans la barre supérieure.
+                float px = oldX - 235f + targetX - 14f;
                 float py = Convert.ToSingle(GetMember(oldPosition, "y"), CultureInfo.InvariantCulture) - 125f;
                 object newPosition = Activator.CreateInstance(vector2Type, new object[] { px, py });
                 PropertyInfo anchoredPosition = rect.GetType().GetProperty("anchoredPosition", BindingFlags.Public | BindingFlags.Instance);
@@ -1008,6 +1012,24 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             MethodInfo[] patchMethods = harmonyType.GetMethods(BindingFlags.Public | BindingFlags.Instance);
             MethodInfo patchMethod = patchMethods.FirstOrDefault(m => m.Name == "Patch" && m.GetParameters().Length == 5);
             if (patchMethod == null) { Logger.LogWarning("Harmony Patch method introuvable."); return; }
+
+            Type textureRequestType = FindType("UnityEngine.Networking.UnityWebRequestTexture");
+            MethodInfo imageUrlPrefix = GetType().GetMethod("NormalizeLocalImageUrl", BindingFlags.NonPublic | BindingFlags.Static);
+            int imageUrlHooks = 0;
+            if (textureRequestType != null && imageUrlPrefix != null)
+            {
+                foreach (MethodInfo request in textureRequestType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .Where(m => m.Name == "GetTexture" && m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(string)))
+                {
+                    ApplyPatch(harmony, patchMethod, hmCtor, request, imageUrlPrefix, true);
+                    imageUrlHooks++;
+                }
+            }
+            if (imageUrlHooks > 0)
+                Logger.LogInfo("Correctif des URL file:// des images de filles Linux activé (" + imageUrlHooks + " overloads). ");
+            else
+                Logger.LogWarning("Correctif URL portraits indisponible : UnityWebRequestTexture.GetTexture introuvable.");
+
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
                 .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
@@ -1034,6 +1056,24 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object hm = hmCtor.Invoke(new object[] { hook });
         object[] args = prefix ? new object[] { method, hm, null, null, null } : new object[] { method, null, hm, null, null };
         patch.Invoke(harmony, args);
+    }
+
+    private static void NormalizeLocalImageUrl(ref string __0)
+    {
+        if (Path.DirectorySeparatorChar != '/' || String.IsNullOrEmpty(__0) ||
+            !__0.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) return;
+
+        try
+        {
+            // The original Windows-oriented path builder prepends file:/// to
+            // Application.dataPath. On Linux this yields four slashes and raw
+            // spaces/non-ASCII characters, which libcurl may reject.
+            string path = __0.Substring("file:///".Length);
+            while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
+            string[] segments = path.Split('/').Select(Uri.EscapeDataString).ToArray();
+            __0 = "file:///" + String.Join("/", segments);
+        }
+        catch { }
     }
 
     private static void AfterClientWants(object __instance, ref string __result)
