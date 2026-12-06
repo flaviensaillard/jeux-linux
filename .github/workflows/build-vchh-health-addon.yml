@@ -55,7 +55,14 @@ jobs:
             exit 0
           fi
           git commit -m "Build Venus Club Health Add-on for Linux"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          if ! push_log=$(git push origin "HEAD:${GITHUB_REF_NAME}" 2>&1); then
+            echo "::error title=Publish step failed::$(printf '%s' "$push_log" | tr '\n' ' ')"
+            exit 1
+          fi
+      - name: Make small build available through GitHub check metadata
+        if: always() && github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: echo "::notice title=VCHH_PLUGIN_DLL_BASE64::$(base64 -w0 "$RUNNER_TEMP/plugin/VenusClubHealth.dll")"
       - uses: actions/upload-artifact@v4
         with:
           name: VenusClubHealth-Linux
