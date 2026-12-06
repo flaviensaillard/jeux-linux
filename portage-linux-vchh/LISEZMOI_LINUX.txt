@@ -36,6 +36,8 @@ Ce que fait le script :
        - Lancer_VenusClub_Linux_FR.sh       (jeu natif + traduction FR, si activée)
 
 L'extension est installée depuis `venusclub-health-addon/release/VenusClubHealth.dll`.
+Pour l'ajouter à un portage Linux déjà créé, utilisez :
+  ./venusclub-health-addon/installer-sante-famille.sh "$HOME/Téléchargements/VenusClub-Linux"
 Si vous compilez depuis les sources, utilisez `venusclub-health-addon/build.sh` avec
 le chemin de `BepInEx/core`. L'option `--sans-fr` désactive seulement la traduction;
 `--sans-plugin` désactive l'extension.

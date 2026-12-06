@@ -27,6 +27,9 @@ BepInEx avec cette extension; `Lancer_VenusClub_Linux_Vanilla.sh` démarre le je
 sans extension. La traduction reste facultative avec `--sans-fr`; le plugin peut
 continuer d'être installé avec BepInEx. `--sans-plugin` désactive l'extension.
 
+Pour installer sur un portage Linux déjà converti (sans reconvertir le jeu) :
+  ./installer-sante-famille.sh /chemin/vers/VenusClub-Linux
+
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
 
