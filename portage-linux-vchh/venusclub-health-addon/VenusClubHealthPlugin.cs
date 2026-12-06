@@ -7,7 +7,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.1.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.2.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -35,6 +35,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool _prevention;
     private bool _nursery;
     private bool _windowOpen;
+    private bool _nativeUiLoaded;
+    private readonly Dictionary<string, object> _icons = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, object> _nativeButtonTextures = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, object> _nativeButtonStyles = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private DateTime _nextSaveUtc = DateTime.MinValue;
 
     private sealed class GirlHealth
@@ -74,7 +78,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         PatchGameHooks();
         SyncGirls();
         ProcessGameDay();
-        Logger.LogInfo("Venus Club Health & Family chargé (calendrier Unity natif). Ouvre le panneau via le bouton Santé en jeu.");
+        LoadEmbeddedIcons();
+        Logger.LogInfo("Extension Santé & Familles chargée avec les ressources graphiques Venus Club.");
     }
 
     private void Update()
@@ -96,6 +101,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         try
         {
             if (ClubData() == null) return;
+            if (!_nativeUiLoaded) LoadNativeUiTextures();
             bool pregnancyDecision = HasPendingPregnancyDecision();
             if (pregnancyDecision) _windowOpen = true;
             SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
@@ -159,8 +165,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string pregnancy = health.PregnancyDecisionPending ? "Annonce de grossesse : choix à discuter" :
             health.PregnancyDays > 0 ? "Grossesse : jour " + health.PregnancyDays + "/" + PregnancyLength :
             health.PostpartumDays > 0 ? "Récupération post-partum : " + health.PostpartumDays + " jour(s)" : "Aucune grossesse en cours";
-        Label(x + 42, top + 88, 505, 22, pregnancy);
-        Label(x + 42, top + 112, 505, 22, "Lactation suivie : " + health.LactationDays + " jour(s) restant(s)");
+        DrawIcon("grossesse", x + 42, top + 85, 28, 28);
+        Label(x + 76, top + 88, 471, 22, pregnancy);
+        DrawIcon("cocktail", x + 42, top + 110, 28, 28);
+        Label(x + 76, top + 112, 471, 22, "Lactation : " + health.LactationDays + " jour(s) restant(s)");
         string infection = health.Screened ? (String.IsNullOrEmpty(health.Infection) ? "aucune infection détectée" : health.Infection) : "dépistage non effectué";
         Label(x + 42, top + 136, 505, 22, "IST : " + infection);
         Label(x + 42, top + 160, 505, 22, "Congé maternité : " + (health.PregnancyDays > 0 || health.PostpartumDays > 0 ? "oui" : "non") + "  ·  Enfants nés pour elle : " + health.BabiesBorn);
@@ -177,8 +185,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             _notice = "Suivi de fertilité mis à jour pour " + name + ".";
             SaveState();
         }
+        DrawIcon("pilule", x + 298, row + 2, 28, 28);
         string pillLabel = health.ContraceptivePill ? "PILULE : ACTIVE ($5/j)" : "PRESCRIRE LA PILULE ($100)";
-        if (Button(x + 298, row, 244, 32, pillLabel)) ToggleContraceptivePill(name, health);
+        if (Button(x + 328, row, 214, 32, pillLabel)) ToggleContraceptivePill(name, health);
         Label(x + 42, top + 278, 500, 20, "Consentements fétichistes facultatifs et révocables :");
         row = top + 302;
         if (Button(x + 42, row, 160, 32, "Grossesse · " + ConsentLabel(health.PregnancyThemeConsent))) ToggleConsent(name, health, "pregnancy");
@@ -838,15 +847,148 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         return rect == null ? null : Activator.CreateInstance(rect, new object[] { x, y, width, height });
     }
 
+    private void LoadEmbeddedIcons()
+    {
+        string[] files = { "grossesse.png", "cocktail-lactation.png", "pilule-contraceptive.png" };
+        string[] keys = { "grossesse", "cocktail", "pilule" };
+        try
+        {
+            Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+            Type conversionType = FindType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
+            if (textureType == null || conversionType == null) return;
+            ConstructorInfo constructor = textureType.GetConstructor(new[] { typeof(int), typeof(int) });
+            MethodInfo loadImage = conversionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 2 &&
+                    m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) && m.GetParameters()[1].ParameterType == typeof(byte[]));
+            if (constructor == null || loadImage == null) return;
+            string[] resources = Assembly.GetExecutingAssembly().GetManifestResourceNames();
+            for (int i = 0; i < files.Length; i++)
+            {
+                string resourceName = resources.FirstOrDefault(r => r.EndsWith(files[i], StringComparison.OrdinalIgnoreCase));
+                if (resourceName == null) continue;
+                byte[] data;
+                using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
+                using (MemoryStream memory = new MemoryStream())
+                {
+                    if (stream == null) continue;
+                    stream.CopyTo(memory);
+                    data = memory.ToArray();
+                }
+                object texture = constructor.Invoke(new object[] { 2, 2 });
+                ParameterInfo[] parameters = loadImage.GetParameters();
+                object[] args = parameters.Length == 2 ? new object[] { texture, data } : new object[] { texture, data, true };
+                if (Convert.ToBoolean(loadImage.Invoke(null, args), CultureInfo.InvariantCulture)) _icons[keys[i]] = texture;
+            }
+        }
+        catch (Exception e) { Logger.LogWarning("Icônes graphiques indisponibles : " + e.Message); }
+    }
+
+    private void LoadNativeUiTextures()
+    {
+        _nativeUiLoaded = true;
+        try
+        {
+            Type resourcesType = FindType("UnityEngine.Resources, UnityEngine.CoreModule");
+            Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+            if (resourcesType == null || textureType == null) return;
+            MethodInfo findAll = resourcesType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "FindObjectsOfTypeAll" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(Type));
+            if (findAll == null) return;
+            Array textures = findAll.Invoke(null, new object[] { textureType }) as Array;
+            if (textures == null) return;
+            Dictionary<string, string> wanted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Venuss_Club__Button_cut_no_shadow", "rose" },
+                { "Venuss_Club_Green_Button", "vert" },
+                { "Venuss_Club__silver_button", "argent" }
+            };
+            foreach (object texture in textures)
+            {
+                string name = Convert.ToString(GetMember(texture, "name"), CultureInfo.InvariantCulture);
+                if (wanted.ContainsKey(name)) _nativeButtonTextures[wanted[name]] = texture;
+            }
+        }
+        catch (Exception e) { Logger.LogWarning("Styles Venus Club non détectés, style de secours utilisé : " + e.Message); }
+    }
+
+    private object NativeButtonStyle(string theme)
+    {
+        if (_nativeButtonStyles.ContainsKey(theme)) return _nativeButtonStyles[theme];
+        object texture;
+        if (!_nativeButtonTextures.TryGetValue(theme, out texture)) return null;
+        try
+        {
+            Type gui = FindType("UnityEngine.GUI, UnityEngine.IMGUIModule");
+            Type styleType = FindType("UnityEngine.GUIStyle, UnityEngine.IMGUIModule");
+            PropertyInfo skinProperty = gui == null ? null : gui.GetProperty("skin", BindingFlags.Public | BindingFlags.Static);
+            object skin = skinProperty == null ? null : skinProperty.GetValue(null, null);
+            PropertyInfo buttonProperty = skin == null ? null : skin.GetType().GetProperty("button");
+            object original = buttonProperty == null ? null : buttonProperty.GetValue(skin, null);
+            ConstructorInfo copy = styleType == null ? null : styleType.GetConstructor(new[] { styleType });
+            if (original == null || copy == null) return null;
+            object style = copy.Invoke(new[] { original });
+            foreach (string stateName in new[] { "normal", "hover", "active", "focused", "onNormal", "onHover", "onActive", "onFocused" })
+            {
+                PropertyInfo stateProperty = styleType.GetProperty(stateName);
+                object state = stateProperty == null ? null : stateProperty.GetValue(style, null);
+                if (state == null) continue;
+                PropertyInfo background = state.GetType().GetProperty("background");
+                if (background != null && background.CanWrite) background.SetValue(state, texture, null);
+                PropertyInfo textColor = state.GetType().GetProperty("textColor");
+                Type colorType = FindType("UnityEngine.Color, UnityEngine.CoreModule");
+                if (textColor != null && textColor.CanWrite && colorType != null)
+                    textColor.SetValue(state, Activator.CreateInstance(colorType, new object[] { 1f, 1f, 1f, 1f }), null);
+            }
+            _nativeButtonStyles[theme] = style;
+            return style;
+        }
+        catch { return null; }
+    }
+
+    private bool DrawUnityTexture(object texture, float x, float y, float width, float height)
+    {
+        if (texture == null) return false;
+        try
+        {
+            Type gui = FindType("UnityEngine.GUI, UnityEngine.IMGUIModule");
+            Type rect = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
+            MethodInfo draw = gui == null || rect == null ? null : gui.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "DrawTexture" && m.GetParameters().Length == 2 &&
+                    m.GetParameters()[0].ParameterType == rect && m.GetParameters()[1].ParameterType.IsAssignableFrom(texture.GetType()));
+            if (draw == null) return false;
+            draw.Invoke(null, new[] { MakeRect(x, y, width, height), texture });
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private void DrawIcon(string name, float x, float y, float width, float height)
+    {
+        object texture;
+        if (!_icons.TryGetValue(name, out texture)) return;
+        SetGuiColor(1f, 1f, 1f, 1f);
+        DrawUnityTexture(texture, x, y, width, height);
+    }
+
     private bool Button(float x, float y, float width, float height, string text)
     {
         try
         {
             Type gui = FindType("UnityEngine.GUI, UnityEngine.IMGUIModule");
             Type rect = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
-            MethodInfo method = gui == null || rect == null ? null : gui.GetMethod("Button", new[] { rect, typeof(string) });
-            SetGuiColor(0.72f, 0.12f, 0.40f, 1f);
-            bool result = method != null && (bool)method.Invoke(null, new[] { MakeRect(x, y, width, height), (object)text });
+            if (gui == null || rect == null) return false;
+            string theme = text.IndexOf("CONFIRMER", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                text.IndexOf("GARDER", StringComparison.OrdinalIgnoreCase) >= 0 ? "vert" :
+                text.IndexOf("FERMER", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                text.IndexOf("REVENIR", StringComparison.OrdinalIgnoreCase) >= 0 ? "argent" : "rose";
+            object style = NativeButtonStyle(theme);
+            MethodInfo method = style == null
+                ? gui.GetMethod("Button", new[] { rect, typeof(string) })
+                : gui.GetMethod("Button", new[] { rect, typeof(string), style.GetType() });
+            SetGuiColor(1f, 1f, 1f, 1f);
+            bool result = method != null && (bool)method.Invoke(null, style == null
+                ? new object[] { MakeRect(x, y, width, height), text }
+                : new object[] { MakeRect(x, y, width, height), text, style });
             SetGuiColor(1f, 1f, 1f, 1f);
             return result;
         }

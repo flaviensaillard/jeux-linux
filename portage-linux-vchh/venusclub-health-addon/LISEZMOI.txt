@@ -3,8 +3,12 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
 Corrupted Academy). Le lanceur Linux principal la démarre automatiquement.
-Le bouton « SANTÉ & FAMILLES » ouvre un panneau Unity sombre et rose, assorti
-à l'ambiance du jeu, sans remplacer ses écrans existants.
+Le bouton « SANTÉ & FAMILLES » ouvre le panneau Unity de l'extension. Première
+passe graphique : le plugin réutilise à l'exécution les textures de boutons
+fuchsia/vert/argent déjà chargées par le jeu et embarque trois icônes maison
+(grossesse, pilule, cocktail lacté). L'intégration dans les dialogues à portraits
+et les écrans natifs reste le prochain chantier visuel; voir
+`ORIENTATION_INTERFACE.txt`.
 
 Grossesse et choix
 ------------------

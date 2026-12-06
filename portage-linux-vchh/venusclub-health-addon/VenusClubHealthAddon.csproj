@@ -14,6 +14,7 @@
       <Private>false</Private>
     </Reference>
     <Compile Remove="UnityCoreStub/**/*.cs" />
+    <EmbeddedResource Include="assets/*.png" />
     <Reference Include="UnityEngine">
       <HintPath>$(UnityCoreStubPath)</HintPath>
       <Private>false</Private>

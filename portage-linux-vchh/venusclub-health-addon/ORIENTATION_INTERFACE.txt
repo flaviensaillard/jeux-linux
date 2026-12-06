@@ -1,0 +1,53 @@
+ORIENTATION GRAPHIQUE & FONCTIONNELLE — VENUS'S CLUB HAPPY HOUR
+===============================================================
+
+État de cette première étape
+----------------------------
+Inspection statique du vrai jeu v9.5.0.1 (Unity 2019.4.38f1) et de ses
+ressources locales. Les fichiers du jeu ne sont pas recopiés dans l'extension.
+
+Repères visuels constatés dans les ressources originales :
+- boutons `Venuss_Club__Button_cut_no_shadow` : dégradé fuchsia/rouge, double
+  contour rose lumineux;
+- `Venuss_Club_Green_Button` : variante verte pour les actions positives;
+- `Venuss_Club__silver_button` : variante grise/argent pour retour et fermeture;
+- arrière-plan du club `Main_Club`, ambiance de salon sombre éclairé au rose;
+- atlas de police `arial-rounded-mt-bold-grassetto SDF Atlas`.
+
+Point d'intégration repéré dans Assembly-CSharp.dll : `ClubBehaviors` expose
+`eventPopup`, `eventPopupTitle` et `eventPopupDescription`; `DialogSystemBehavior`
+expose ses portraits, `dialogBox`, `responsesButtons`, `nextDialogButton` et les
+méthodes `ResponsePress(int)` / `NextDialogButtonPress()`. L'étape suivante
+pourra donc faire présenter les événements par les vrais dialogues du jeu plutôt
+que par la fenêtre autonome IMGUI actuelle. Cela nécessitera un test en jeu.
+
+Travail visuel commencé dans le plugin :
+- recherche au lancement des textures de boutons d'origine déjà chargées par
+  Unity, sans embarquer ni redistribuer les fichiers du jeu;
+- icônes maison PNG transparentes (grossesse, contraception, cocktail lacté),
+  intégrées comme ressources dans la DLL;
+- boutons de l'extension utilisant les textures magenta, vertes et argentées du
+  jeu lorsqu'elles sont disponibles, avec repli sur le style IMGUI standard.
+
+Demandes à conserver pour la suite
+----------------------------------
+- Une fille enceinte ou en période de lactation peut continuer à travailler si
+  elle le souhaite et selon son état; ne pas la bloquer automatiquement de toute
+  activité. Prévoir des clientes/clients qui recherchent expressément une fille
+  enceinte ou qui produit du lait, et une affectation de poste compatible.
+- La production de lait doit pouvoir être utilisée au bar dans des cocktails
+  spéciaux vendus plus cher; suivre production, stocks/ventes et revenus dans
+  l'économie du club. Faire apparaître cette prestation avec l'icône du cocktail.
+- Conserver les choix déjà demandés : pilule individuelle, grossesse sur 10
+  journées du jeu, annonce et décision, interruption ou placement à l'orphelinat,
+  crèche, compteurs de naissances par club/fille, possibilité de jumeaux et
+  système de MST.
+- Toutes les nouveautés restent en français et reprennent les fenêtres, boutons,
+  polices, couleurs et rythmes de Venus's Club.
+
+Limite actuelle
+---------------
+L'interface de santé demeure une fenêtre IMGUI superposée; les textures et
+icônes lui donnent un premier habillage cohérent, mais les événements ne sont pas
+encore affichés dans le véritable dialogue à portraits de `DialogSystemBehavior`.
+Aucune exécution du jeu ni vérification visuelle en jeu n'a encore été faite.
