@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.14")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.15")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -746,8 +746,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (data == null) { _notice = "Données du club indisponibles, vente annulée."; return; }
         try
         {
-            MethodInfo earn = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "EarnMoney" && m.GetParameters().Length == 1);
+            Type dataType = data as Type ?? data.GetType();
+            bool dataIsType = data is Type;
+            MethodInfo earn = dataType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "EarnMoney" && m.GetParameters().Length == 1 && (!dataIsType || m.IsStatic));
             if (earn == null) { _notice = "Le système de caisse du jeu est indisponible, stock conservé."; return; }
             object amount = Convert.ChangeType(180, earn.GetParameters()[0].ParameterType, CultureInfo.InvariantCulture);
             earn.Invoke(earn.IsStatic ? null : data, new[] { amount });
@@ -1829,8 +1831,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (available >= 0 && available < amount) return false;
         try
         {
-            MethodInfo method = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "SpendMoney" && m.GetParameters().Length == 1);
+            Type dataType = data as Type ?? data.GetType();
+            bool dataIsType = data is Type;
+            MethodInfo method = dataType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == "SpendMoney" && m.GetParameters().Length == 1 && (!dataIsType || m.IsStatic));
             if (method == null)
             {
                 int cash = ReadInt(data, "money", 0);
@@ -1863,7 +1867,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         catch (Exception e) { Logger.LogWarning("Points Nicole non modifiés : " + e.Message); }
     }
 
-    private static object ClubData() { return GetSingleton("GMClubData"); }
+    private static object ClubData()
+    {
+        // GMClubData is a static data container in this game build: money,
+        // reputation, influence, connection and day are static fields and its
+        // economy methods are static too. Its s_Instance backing field can be
+        // null, so treating it as a MonoBehaviour singleton hides every value.
+        return FindType("GMClubData, Assembly-CSharp");
+    }
 
     private static object GetSingleton(string typeName)
     {
@@ -1965,8 +1976,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private bool InvokeNumberMethod(object target, string name, int amount)
     {
         if (target == null) return false;
-        MethodInfo method = target.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
-            .FirstOrDefault(m => m.Name == name && m.GetParameters().Length == 1);
+        Type targetType = target as Type ?? target.GetType();
+        bool staticType = target is Type;
+        MethodInfo method = targetType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+            .FirstOrDefault(m => m.Name == name && m.GetParameters().Length == 1 && (!staticType || m.IsStatic));
         if (method == null) return false;
         object arg = Convert.ChangeType(amount, method.GetParameters()[0].ParameterType, CultureInfo.InvariantCulture);
         method.Invoke(method.IsStatic ? null : target, new[] { arg });

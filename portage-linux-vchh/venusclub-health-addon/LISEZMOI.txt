@@ -2,7 +2,7 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.14 place l'accès Santé & Familles dans la
+Corrupted Academy). La version 1.7.15 place l'accès Santé & Familles dans la
 barre supérieure, avant « Nobody » et à l'écart du compteur d'argent, au lieu
 du bouton cloné qui se retrouvait derrière Missions/Rendez-vous. Le panneau
 IMGUI bloque désormais le traitement des clics par les modules UI du jeu tant
@@ -71,7 +71,10 @@ Menu de triche
 --------------
 Le bouton « MENU DE TRICHE » du panneau donne des ajouts immédiats à la caisse,
 à la réputation, à l'influence, aux connexions et aux points de Nicole. Chaque
-ressource propose des incréments et une valeur maximale prédéfinie. Les actions
+ressource propose des incréments et une valeur maximale prédéfinie. La caisse,
+la réputation, l'influence, les connexions et le jour sont stockés dans des
+champs statiques de `GMClubData`; la version 1.7.15 les lit et les modifie comme
+des données statiques, et non comme une instance de singleton. Les actions
 utilisent d'abord les méthodes natives et vérifient la valeur obtenue; si elles
 ne l'ont pas modifiée, le plugin tente une écriture directe de la ressource. Les
 clics et résultats sont inscrits dans `BepInEx/LogOutput.log` pour diagnostiquer
