@@ -35,13 +35,18 @@ lance `./Lancer_VenusClub_Linux_Vanilla.sh`.
 - Note si les réponses apparaissent dans le dialogue à portraits du jeu ou dans
   la fenêtre de secours. Essaie garder, orphelinat et interruption; cette
   dernière demande une seconde confirmation et $400.
+- En cabine, attends une demande spéciale « fille enceinte » ou « fille
+  allaitante » dans le texte d'attente d'un client; affecte manuellement une
+  fille correspondante et vérifie qu'elle reste au travail.
 - Après une naissance et pendant la lactation, enregistre l'accord de collecte,
-  puis utilise le bouton illustré. Une seule portion par fille et par journée
-  de jeu s'ajoute au stock persistant du bar.
+  puis utilise RÉCOLTER. Une seule portion par fille et par journée de jeu
+  s'ajoute au stock persistant du bar.
+- Avec une portion en stock, appuie sur SERVIR · $180; vérifie que la caisse
+  native du club augmente de $180 et que le stock baisse de un. Les compteurs
+  de ventes et de recette restent enregistrés après redémarrage.
 - Quitte puis relance le jeu et vérifie que le stock et les choix sont conservés.
 
-La demande spécialisée des clients et la vente effective des cocktails premium
-ne sont pas encore implémentées. Le test porte uniquement sur les fonctions
-actuellement livrées. Fais une copie de ta sauvegarde avant les essais. Pour
+La compilation CI et un smoke test simulé de l'installateur ne remplacent pas
+ces vérifications en jeu. Fais une copie de ta sauvegarde avant les essais. Pour
 retirer l'extension, enlève `BepInEx/plugins/VenusClubHealth/VenusClubHealth.dll`;
 le fichier d'état séparé est `BepInEx/config/VenusClubHealth.sav`.

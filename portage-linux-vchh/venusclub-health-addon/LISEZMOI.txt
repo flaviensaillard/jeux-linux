@@ -6,10 +6,12 @@ Corrupted Academy). Le lanceur Linux principal la démarre automatiquement.
 Le bouton « SANTÉ & FAMILLES » ouvre le panneau Unity de l'extension. Première
 passe graphique : le plugin réutilise à l'exécution les textures de boutons
 fuchsia/vert/argent déjà chargées par le jeu et embarque quatre icônes maison
-(grossesse, pilule, cocktail lacté, collecte de lait). L'intégration dans les dialogues à portraits
-et les écrans natifs reste le prochain chantier visuel; voir
-`ORIENTATION_INTERFACE.txt`. Un parcours de test spécifique à Linux Mint se
-trouve dans `TESTER_LINUX_MINT.txt`.
+(grossesse, pilule, cocktail lacté, collecte de lait). Certains clients affichent
+une demande spéciale de fille enceinte ou allaitante; le joueur choisit ensuite
+manuellement une fille compatible dans l'interface du jeu. L'intégration des
+choix dans les dialogues à portraits est encore à valider en scène; voir
+`ORIENTATION_INTERFACE.txt`. Un parcours de test Linux Mint se trouve dans
+`TESTER_LINUX_MINT.txt`.
 
 Grossesse et choix
 ------------------
@@ -27,10 +29,11 @@ Grossesse et choix
 - Une grossesse dure 10 journées du calendrier natif `GMClubData.day`.
   Le suivi prénatal coûte $200 par visite. Après la naissance, la fille observe
   3 jours de récupération et la lactation est suivie pendant 7 jours.
-- L'extension ne bloque plus automatiquement l'affectation en cabine pendant
-  la grossesse, le post-partum ou la lactation. Les demandes de clientèle
-  spécialisée enceinte/allaitante restent à intégrer. Un accouchement peut donner
-  des jumeaux : probabilité de 5% par grossesse.
+- L'extension ne bloque pas l'affectation en cabine pendant la grossesse,
+  le post-partum ou la lactation. Environ 12% des clients reçoivent une demande
+  spéciale (enceinte ou allaitante), affichée avec leur attente habituelle; le
+  joueur reste maître de l'affectation à une fille compatible. Un accouchement
+  peut donner des jumeaux : probabilité de 5% par grossesse.
 
 Bébés et compteurs
 ------------------
@@ -46,7 +49,9 @@ Bébés et compteurs
   ne sont proposées que pendant la période en question.
 - Une fille en lactation peut autoriser ou refuser la collecte. Avec son accord,
   le bouton illustré ajoute une portion au stock du bar, au plus une fois par
-  journée de jeu. La vente de cocktails premium n'est pas encore implémentée.
+  journée de jeu. « SERVIR · $180 » consomme une portion, verse $180 au club par
+  la caisse native et conserve les ventes et recettes cumulées dans les données
+  de l'extension.
 - La clinique fournit le dépistage et le traitement d'IST ainsi qu'une prévention
   générale. Ces événements sont une mécanique fictive de jeu, pas un avis médical.
 

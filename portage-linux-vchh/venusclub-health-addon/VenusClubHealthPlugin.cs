@@ -5,9 +5,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.4.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.5.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -29,6 +30,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private int _orphanageCount;
     private int _abortionCount;
     private int _milkStock;
+    private int _milkCocktailsSold;
+    private int _milkRevenue;
+    private readonly ConditionalWeakTable<object, ClientDemand> _clientDemands = new ConditionalWeakTable<object, ClientDemand>();
     private bool _abortConfirm;
     private int _selectedGirl;
     private int _scrollOffset;
@@ -76,6 +80,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         public int AgeDays;
         public int Health = 80;
         public int LastCareDay = -1;
+    }
+
+    private sealed class ClientDemand
+    {
+        public string Kind = "";
     }
 
     private void Awake()
@@ -224,8 +233,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         if (!eligiblePreg && !eligibleLact && !eligiblePost)
             Label(rightX + 18, top + 162, 255, 64, "Aucune campagne ouverte pour cette fille actuellement.");
         DrawIcon("collecte", rightX + 18, top + 300, 34, 34);
-        Label(rightX + 58, top + 298, 210, 20, "Stock du bar : " + _milkStock + " dose(s)");
-        if (Button(rightX + 58, top + 321, 210, 34, "RÉCOLTER LE LAIT POUR LE BAR")) CollectMilk(name, health);
+        Label(rightX + 58, top + 298, 210, 20, "Bar " + _milkStock + " · Ventes " + _milkCocktailsSold + " · $" + _milkRevenue);
+        if (Button(rightX + 18, top + 321, 120, 34, "RÉCOLTER")) CollectMilk(name, health);
+        if (Button(rightX + 145, top + 321, 123, 34, "SERVIR · $180")) SellMilkCocktail();
     }
 
     private void DrawBabyPanel(float x, float y)
@@ -530,6 +540,32 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         SaveState();
     }
 
+    private void SellMilkCocktail()
+    {
+        if (_milkStock <= 0) { _notice = "Le stock est vide : collectez d'abord une dose avec l'accord de la fille."; return; }
+        object data = ClubData();
+        if (data == null) { _notice = "Données du club indisponibles, vente annulée."; return; }
+        try
+        {
+            MethodInfo earn = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "EarnMoney" && m.GetParameters().Length == 1);
+            if (earn == null) { _notice = "Le système de caisse du jeu est indisponible, stock conservé."; return; }
+            object amount = Convert.ChangeType(180, earn.GetParameters()[0].ParameterType, CultureInfo.InvariantCulture);
+            earn.Invoke(data, new[] { amount });
+            _milkStock--;
+            _milkCocktailsSold++;
+            _milkRevenue += 180;
+            _notice = "Cocktail lacté premium vendu : +$180 au club. Stock restant : " + _milkStock + ".";
+            AddLog(_notice);
+            SaveState();
+        }
+        catch (Exception e)
+        {
+            Logger.LogWarning("Vente de cocktail impossible : " + e.Message);
+            _notice = "La caisse a refusé la vente : la dose reste en stock.";
+        }
+    }
+
     private void ToggleConsent(string name, GirlHealth health, string theme)
     {
         if (theme == "pregnancy") health.PregnancyThemeConsent = !health.PregnancyThemeConsent;
@@ -674,6 +710,12 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             MethodInfo[] patchMethods = harmonyType.GetMethods(BindingFlags.Public | BindingFlags.Instance);
             MethodInfo patchMethod = patchMethods.FirstOrDefault(m => m.Name == "Patch" && m.GetParameters().Length == 5);
             if (patchMethod == null) { Logger.LogWarning("Harmony Patch method introuvable."); return; }
+            Type clientType = FindType("Client, Assembly-CSharp");
+            MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "get_wants" && m.GetParameters().Length == 0 && m.ReturnType == typeof(string));
+            MethodInfo wantsPostfix = GetType().GetMethod("AfterClientWants", BindingFlags.NonPublic | BindingFlags.Static);
+            if (clientWants != null && wantsPostfix != null) ApplyPatch(harmony, patchMethod, hmCtor, clientWants, wantsPostfix, false);
+
             Type endType = FindType("BoothGameClientEnd, Assembly-CSharp");
             if (endType != null)
             {
@@ -694,6 +736,25 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         object hm = hmCtor.Invoke(new object[] { hook });
         object[] args = prefix ? new object[] { method, hm, null, null, null } : new object[] { method, null, hm, null, null };
         patch.Invoke(harmony, args);
+    }
+
+    private static void AfterClientWants(object __instance, ref string __result)
+    {
+        if (_instance == null || __instance == null) return;
+        ClientDemand demand = _instance._clientDemands.GetValue(__instance, delegate(object ignored)
+        {
+            ClientDemand created = new ClientDemand();
+            // Demandes rares et stables par client : les demandes n'empêchent pas les filles
+            // enceintes ou allaitantes de rester dans le circuit de travail du jeu.
+            int roll = Rng.Next(100);
+            if (roll < 6) created.Kind = "pregnancy";
+            else if (roll < 12) created.Kind = "lactation";
+            return created;
+        });
+        if (String.IsNullOrEmpty(demand.Kind)) return;
+        string request = demand.Kind == "pregnancy" ? "Demande spéciale : une fille enceinte" : "Demande spéciale : une fille allaitante";
+        if (String.IsNullOrEmpty(__result)) __result = request;
+        else if (__result.IndexOf(request, StringComparison.OrdinalIgnoreCase) < 0) __result += " · " + request;
     }
 
     private static void BeforeFinisher(object __instance, MethodBase __originalMethod)
@@ -878,6 +939,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     if (p.Length > 7) Int32.TryParse(p[7], out _orphanageCount);
                     if (p.Length > 8) Int32.TryParse(p[8], out _abortionCount);
                     if (p.Length > 9) Int32.TryParse(p[9], out _milkStock);
+                    if (p.Length > 10) Int32.TryParse(p[10], out _milkCocktailsSold);
+                    if (p.Length > 11) Int32.TryParse(p[11], out _milkRevenue);
                 }
                 else if (p[0] == "G" && p.Length >= 13)
                 {
@@ -924,7 +987,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (String.IsNullOrEmpty(_savePath)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(_savePath));
             List<string> lines = new List<string>();
-            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId + "\t" + _totalBabiesBorn + "\t" + _orphanageCount + "\t" + _abortionCount + "\t" + _milkStock);
+            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId + "\t" + _totalBabiesBorn + "\t" + _orphanageCount + "\t" + _abortionCount + "\t" + _milkStock + "\t" + _milkCocktailsSold + "\t" + _milkRevenue);
             foreach (KeyValuePair<string, GirlHealth> kv in _girls)
             {
                 GirlHealth h = kv.Value;

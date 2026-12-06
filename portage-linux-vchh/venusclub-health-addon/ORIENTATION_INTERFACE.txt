@@ -34,16 +34,15 @@ Travail visuel commencé dans le plugin :
 
 Demandes à conserver pour la suite
 ----------------------------------
-- Une fille enceinte, en post-partum ou en lactation n'est plus bloquée
-  automatiquement par l'extension lorsqu'elle est affectée à un poste. Prévoir
-  ensuite des clientes/clients qui recherchent expressément une fille enceinte ou
-  qui produit du lait, avec demande et affectation compatibles.
-- La production de lait doit pouvoir être utilisée au bar dans des cocktails
-  spéciaux vendus plus cher; suivre production, stocks/ventes et revenus dans
-  l'économie du club. Faire apparaître cette prestation avec l'icône du cocktail.
-  Première brique ajoutée : accord de collecte par fille, une portion au plus par
-  journée de jeu, bouton illustré et stock persistant pour le bar. La vente des
-  cocktails et leur prix premium restent à implémenter.
+- Une fille enceinte, en post-partum ou en lactation n'est pas bloquée
+  automatiquement par l'extension lorsqu'elle est affectée à un poste. Le hook
+  sur `Client.get_wants` ajoute, à une partie des clients, une demande visible
+  d'une fille enceinte ou allaitante; l'affectation reste manuelle via l'interface
+  native, ce qui évite de toucher à la logique de placement des cabines.
+- Le panneau permet de consentir à la collecte (une portion au plus par jour de
+  jeu), de gérer le stock persistant et de servir un cocktail premium à $180.
+  La vente appelle `GMClubData.EarnMoney`, consomme une portion et persiste le
+  nombre de ventes et les recettes. L'icône du cocktail est embarquée dans la DLL.
 - Conserver les choix déjà demandés : pilule individuelle, grossesse sur 10
   journées du jeu, annonce et décision, interruption ou placement à l'orphelinat,
   crèche, compteurs de naissances par club/fille, possibilité de jumeaux et
