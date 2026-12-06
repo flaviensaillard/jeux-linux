@@ -306,6 +306,7 @@ if [[ -n "$LINUX_REF_DATA" && -f "$LINUX_REF_DATA/resources.assets" ]]; then
   PATCH_ARGS+=(--linux-ref-data "$LINUX_REF_DATA")
 fi
 "$VENV_DIR/bin/python" "$SCRIPT_DIR/patch_unity_linux.py" "${PATCH_ARGS[@]}"
+"$VENV_DIR/bin/python" "$SCRIPT_DIR/patch_vchh_linux_paths.py" "$TARGET_DATA/Managed/Assembly-CSharp.dll"
 
 # 5) BepInEx Linux : plugin Santé & Familles intégré au lanceur natif, traduction facultative
 PLUGIN_DLL="$SCRIPT_DIR/venusclub-health-addon/release/VenusClubHealth.dll"

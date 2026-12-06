@@ -2,6 +2,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PORTAGE_DIR="$(cd "$HERE/.." && pwd)"
 APP_NAME="Venus's Club Happy Hour"
 DEST="${1:-}"
 if [[ -z "$DEST" ]]; then
@@ -19,6 +20,31 @@ if [[ ! -s "$PLUGIN" ]]; then
   echo "DLL Santé & Familles absente : $PLUGIN" >&2
   exit 2
 fi
+PATH_PATCHER="$PORTAGE_DIR/patch_vchh_linux_paths.py"
+GAME_ASSEMBLY="$DEST/${APP_NAME}_Data/Managed/Assembly-CSharp.dll"
+GAME_ASSETS="$DEST/${APP_NAME}_Data/globalgamemanagers.assets"
+if [[ ! -s "$GAME_ASSEMBLY" ]]; then
+  echo "Assembly-CSharp.dll introuvable : $GAME_ASSEMBLY" >&2
+  exit 2
+fi
+if [[ ! -s "$GAME_ASSETS" ]]; then
+  echo "globalgamemanagers.assets introuvable : $GAME_ASSETS" >&2
+  exit 2
+fi
+if [[ ! -f "$PATH_PATCHER" ]]; then
+  echo "Correctif de chemins Linux absent : $PATH_PATCHER" >&2
+  exit 2
+fi
+python3 "$PATH_PATCHER" "$GAME_ASSEMBLY"
+if [[ -x "$PORTAGE_DIR/.venv_unitypy/bin/python" ]]; then
+  UNITYPY_PYTHON="$PORTAGE_DIR/.venv_unitypy/bin/python"
+elif python3 -c 'import UnityPy' >/dev/null 2>&1; then
+  UNITYPY_PYTHON="$(command -v python3)"
+else
+  echo "UnityPy est requis pour corriger les assets; crée d'abord le portage ou installe UnityPy (python3 -m pip install UnityPy)." >&2
+  exit 2
+fi
+"$UNITYPY_PYTHON" "$PORTAGE_DIR/patch_vchh_main_menu_order.py" "$GAME_ASSETS"
 
 if [[ ! -x "$DEST/run_bepinex.sh" ]]; then
   TMP="$(mktemp -d)"

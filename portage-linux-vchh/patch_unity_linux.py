@@ -88,6 +88,11 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
 
     for f in files:
         base = os.path.basename(f)
+        if base == "globalgamemanagers.assets":
+            backup = f + ".vchh-script-order.bak"
+            if not os.path.exists(backup):
+                import shutil
+                shutil.copy2(f, backup)
         env = UnityPy.load(f)
         env.file._m_target_platform = LINUX64_PLATFORM
 
@@ -112,7 +117,10 @@ def patch_data_dir(data_dir: str, linux_ref_data: str = "") -> None:
                 if obj.type.name == "MonoScript":
                     d = obj.read_typetree()
                     if d.get("m_ClassName") == "RegisterGirl":
-                        d["m_ExecutionOrder"] = -100
+                        d["m_ExecutionOrder"] = -1000
+                        obj.save_typetree(d)
+                    elif d.get("m_ClassName") == "MainMenuNavigation":
+                        d["m_ExecutionOrder"] = 0
                         obj.save_typetree(d)
 
         elif base == "resources.assets" and all_ref:
