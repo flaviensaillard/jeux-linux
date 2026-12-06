@@ -8,6 +8,7 @@ WIN_SRC=""
 OUT_DIR=""
 LINUX_REF=""
 SKIP_FR=0
+SKIP_HEALTH=0
 
 usage() {
   cat <<EOF
@@ -15,7 +16,8 @@ Usage: $0 [OPTIONS]
   --win-src PATH     Dossier de la build Windows (VCHH v9.5.0.1)
   --out PATH         Dossier de destination Linux (defaut: \$HOME/Téléchargements/VenusClub-Linux)
   --linux-ref PATH   Dossier d'une build Linux existante (ex: \$HOME/Téléchargements/Linux)
-  --sans-fr          Ne pas installer BepInEx + traduction FR
+  --sans-fr          Ne pas installer la traduction FR (BepInEx reste utile au plugin)
+  --sans-plugin      Ne pas installer le module Santé & Familles
 EOF
 }
 
@@ -25,6 +27,7 @@ while [[ $# -gt 0 ]]; do
     --out) OUT_DIR="$2"; shift 2 ;;
     --linux-ref) LINUX_REF="$2"; shift 2 ;;
     --sans-fr) SKIP_FR=1; shift ;;
+    --sans-plugin) SKIP_HEALTH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *)
       if [[ -z "$WIN_SRC" ]]; then WIN_SRC="$1"; shift
@@ -304,46 +307,90 @@ if [[ -n "$LINUX_REF_DATA" && -f "$LINUX_REF_DATA/resources.assets" ]]; then
 fi
 "$VENV_DIR/bin/python" "$SCRIPT_DIR/patch_unity_linux.py" "${PATCH_ARGS[@]}"
 
-# 6) Installation optionnelle et non-destructive de BepInEx Linux + Traduction FR
-if [[ "$SKIP_FR" -eq 0 && -d "$REPO_ROOT/traduction-fr-venus-club" ]]; then
-  echo "[5/6] Installation de BepInEx Linux x64 + Traduction FR intégrale..."
-  TMP_FR="$(mktemp -d)"
-  curl -fL -o "$TMP_FR/bepinex.zip" \
+# 5) BepInEx Linux : plugin Santé & Familles intégré au lanceur natif, traduction facultative
+PLUGIN_DLL="$SCRIPT_DIR/venusclub-health-addon/release/VenusClubHealth.dll"
+PLUGIN_INSTALLED=0
+TRANSLATION_INSTALLED=0
+NEED_BEPINEX=0
+if [[ "$SKIP_FR" -eq 0 || ( "$SKIP_HEALTH" -eq 0 && -s "$PLUGIN_DLL" ) ]]; then
+  NEED_BEPINEX=1
+fi
+
+if [[ "$NEED_BEPINEX" -eq 1 ]]; then
+  echo "[5/6] Installation du runtime BepInEx Linux..."
+  TMP_MODS="$(mktemp -d)"
+  curl -fL -o "$TMP_MODS/bepinex.zip" \
     "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_linux_x64_5.4.23.6.zip"
-  curl -fL -o "$TMP_FR/xunity.zip" \
-    "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.4/XUnity.AutoTranslator-BepInEx-5.6.4.zip"
-  unzip -o -q "$TMP_FR/bepinex.zip" -d "$OUT_DIR"
-  unzip -o -q "$TMP_FR/xunity.zip" -d "$OUT_DIR"
-  rm -rf "$TMP_FR"
+  unzip -o -q "$TMP_MODS/bepinex.zip" -d "$OUT_DIR"
 
-  mkdir -p "$OUT_DIR/BepInEx/config" "$OUT_DIR/BepInEx/Translation/fr/Text"
-  cp "$REPO_ROOT/traduction-fr-venus-club/BepInEx/config/AutoTranslatorConfig.ini" \
-     "$OUT_DIR/BepInEx/config/AutoTranslatorConfig.ini"
-  cp "$REPO_ROOT/traduction-fr-venus-club/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt" \
-     "$OUT_DIR/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt"
+  if [[ "$SKIP_FR" -eq 0 ]]; then
+    curl -fL -o "$TMP_MODS/xunity.zip" \
+      "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.4/XUnity.AutoTranslator-BepInEx-5.6.4.zip"
+    unzip -o -q "$TMP_MODS/xunity.zip" -d "$OUT_DIR"
+    mkdir -p "$OUT_DIR/BepInEx/config" "$OUT_DIR/BepInEx/Translation/fr/Text"
+    cp "$REPO_ROOT/traduction-fr-venus-club/BepInEx/config/AutoTranslatorConfig.ini" \
+       "$OUT_DIR/BepInEx/config/AutoTranslatorConfig.ini"
+    cp "$REPO_ROOT/traduction-fr-venus-club/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt" \
+       "$OUT_DIR/BepInEx/Translation/fr/Text/VenusClub_FR_Complet.txt"
+    TRANSLATION_INSTALLED=1
+  fi
+
+  if [[ "$SKIP_HEALTH" -eq 0 ]]; then
+    if [[ -s "$PLUGIN_DLL" ]]; then
+      mkdir -p "$OUT_DIR/BepInEx/plugins/VenusClubHealth"
+      install -m 0644 "$PLUGIN_DLL" "$OUT_DIR/BepInEx/plugins/VenusClubHealth/VenusClubHealth.dll"
+      PLUGIN_INSTALLED=1
+      echo "[OK] Santé & Familles installé dans BepInEx/plugins."
+    else
+      echo "[AVERTISSEMENT] DLL Santé & Familles absente : $PLUGIN_DLL"
+      echo "                Construisez-la avec venusclub-health-addon/build.sh, puis relancez le portage."
+    fi
+  fi
+
   chmod +x "$OUT_DIR/run_bepinex.sh"
-
-  cat > "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh" <<EOF
+  if [[ "$TRANSLATION_INSTALLED" -eq 1 ]]; then
+    cat > "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh" <<EOF
 #!/usr/bin/env bash
 cd "\$(dirname "\${BASH_SOURCE[0]}")"
 export LC_NUMERIC=C
 chmod +x "${APP_NAME}.x86_64" run_bepinex.sh
 exec ./run_bepinex.sh "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch_fr.log
 EOF
-  chmod +x "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh"
+    chmod +x "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh"
+  fi
 else
-  echo "[5/6] Installation BepInEx/FR ignorée."
+  echo "[5/6] BepInEx non requis (traduction et plugin désactivés)."
 fi
 
-echo "[6/6] Création du lanceur Linux natif sans mod..."
-cat > "$OUT_DIR/Lancer_VenusClub_Linux.sh" <<EOF
+# 6) Le lanceur Linux principal active l'extension comme une partie intégrée du jeu.
+if [[ "$PLUGIN_INSTALLED" -eq 1 ]]; then
+  cat > "$OUT_DIR/Lancer_VenusClub_Linux.sh" <<EOF
+#!/usr/bin/env bash
+cd "\$(dirname "\${BASH_SOURCE[0]}")"
+export LC_NUMERIC=C
+chmod +x "${APP_NAME}.x86_64" run_bepinex.sh
+exec ./run_bepinex.sh "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch.log
+EOF
+else
+  cat > "$OUT_DIR/Lancer_VenusClub_Linux.sh" <<EOF
 #!/usr/bin/env bash
 cd "\$(dirname "\${BASH_SOURCE[0]}")"
 export LC_NUMERIC=C
 chmod +x "${APP_NAME}.x86_64"
 exec "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch.log
 EOF
+fi
 chmod +x "$OUT_DIR/Lancer_VenusClub_Linux.sh"
+
+# Lanceur toujours disponible pour démarrer le jeu original sans plugin ni traduction.
+cat > "$OUT_DIR/Lancer_VenusClub_Linux_Vanilla.sh" <<EOF
+#!/usr/bin/env bash
+cd "\$(dirname "\${BASH_SOURCE[0]}")"
+export LC_NUMERIC=C
+chmod +x "${APP_NAME}.x86_64"
+exec "./${APP_NAME}.x86_64" -force-glcore -force-gfx-direct -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile player_launch_vanilla.log
+EOF
+chmod +x "$OUT_DIR/Lancer_VenusClub_Linux_Vanilla.sh"
 
 echo ""
 echo "================================================================="
@@ -351,9 +398,10 @@ echo "Conversion Linux terminée avec succès dans :"
 echo "  $OUT_DIR"
 echo ""
 echo "Pour lancer le jeu en version native Linux :"
-echo "  - Version originale (sans mod) : cd \"$OUT_DIR\" && ./Lancer_VenusClub_Linux.sh"
+echo "  - Version Linux intégrée : cd \"$OUT_DIR\" && ./Lancer_VenusClub_Linux.sh"
+echo "  - Version vanilla       : cd \"$OUT_DIR\" && ./Lancer_VenusClub_Linux_Vanilla.sh"
 if [[ -f "$OUT_DIR/Lancer_VenusClub_Linux_FR.sh" ]]; then
-echo "  - Version française (BepInEx)  : cd \"$OUT_DIR\" && ./Lancer_VenusClub_Linux_FR.sh"
+echo "  - Version française          : cd \"$OUT_DIR\" && ./Lancer_VenusClub_Linux_FR.sh"
 fi
 echo "En cas de souci, un log détaillé est écrit dans player_launch.log"
 echo "================================================================="

@@ -1,0 +1,48 @@
+name: Build Venus Club Health Add-on
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'portage-linux-vchh/venusclub-health-addon/**'
+      - '.github/workflows/build-vchh-health-addon.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Download BepInEx compile reference
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/bepinex"
+          curl -fsSL -o "$RUNNER_TEMP/bepinex.zip" \
+            https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_linux_x64_5.4.23.6.zip
+          unzip -q "$RUNNER_TEMP/bepinex.zip" -d "$RUNNER_TEMP/bepinex"
+          test -f "$RUNNER_TEMP/bepinex/BepInEx/core/BepInEx.dll"
+      - name: Build compile-only Unity type stub
+        run: >-
+          dotnet build portage-linux-vchh/venusclub-health-addon/UnityCoreStub/UnityCoreStub.csproj
+          --configuration Release
+          --output "$RUNNER_TEMP/unity-stub"
+      - name: Build add-on for Unity Mono
+        run: >-
+          dotnet build portage-linux-vchh/venusclub-health-addon/VenusClubHealthAddon.csproj
+          --configuration Release
+          --output "$RUNNER_TEMP/plugin"
+          -p:BepInExDir="$RUNNER_TEMP/bepinex/BepInEx/core"
+          -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.CoreModule.dll"
+      - name: Verify plugin output
+        run: test -s "$RUNNER_TEMP/plugin/VenusClubHealth.dll"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VenusClubHealth-Linux
+          path: ${{ runner.temp }}/plugin/VenusClubHealth.dll
+          if-no-files-found: error
+          retention-days: 30

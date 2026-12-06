@@ -31,4 +31,5 @@ renpy_game/errors.txt
 
 # Venv Python local du script de portage Linux
 portage-linux-vchh/.venv_unitypy
+portage-linux-vchh/venusclub-health-addon/.build
 

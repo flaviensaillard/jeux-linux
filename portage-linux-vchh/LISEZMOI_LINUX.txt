@@ -26,6 +26,16 @@ Ce que fait le script :
   3. Convertit les 73 fichiers Unity (.assets / level*) vers StandaloneLinux64,
      force OpenGLCore + mode fenêtré 1280x720 (évite le crash RandR NVIDIA),
      et transfère les shaders TextMeshPro Linux depuis --linux-ref si présent.
-  4. Crée deux lanceurs :
-       - Lancer_VenusClub_Linux.sh     (jeu natif Linux original sans mod)
-       - Lancer_VenusClub_Linux_FR.sh  (jeu natif Linux + BepInEx + traduction FR)
+  4. Installe (sauf --sans-plugin) le module optionnel Santé & Familles via
+     BepInEx : clinique/IST, fertilité/grossesse, congé maternité, thèmes soumis
+     au consentement, lactation, crèche et suivi des bébés. Les durées progressent
+     avec le compteur de jours natif du jeu; elles ne créent pas de calendrier à part.
+  5. Crée les lanceurs :
+       - Lancer_VenusClub_Linux.sh          (jeu natif + extension intégrée)
+       - Lancer_VenusClub_Linux_Vanilla.sh  (jeu natif original, sans extension)
+       - Lancer_VenusClub_Linux_FR.sh       (jeu natif + traduction FR, si activée)
+
+L'extension est installée depuis `venusclub-health-addon/release/VenusClubHealth.dll`.
+Si vous compilez depuis les sources, utilisez `venusclub-health-addon/build.sh` avec
+le chemin de `BepInEx/core`. L'option `--sans-fr` désactive seulement la traduction;
+`--sans-plugin` désactive l'extension.
