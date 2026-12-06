@@ -27,9 +27,10 @@ Ce que fait le script :
      force OpenGLCore + mode fenêtré 1280x720 (évite le crash RandR NVIDIA),
      et transfère les shaders TextMeshPro Linux depuis --linux-ref si présent.
   4. Installe (sauf --sans-plugin) le module optionnel Santé & Familles via
-     BepInEx : clinique/IST, fertilité/grossesse, congé maternité, thèmes soumis
-     au consentement, lactation, crèche et suivi des bébés. Les durées progressent
-     avec le compteur de jours natif du jeu; elles ne créent pas de calendrier à part.
+     BepInEx : clinique/IST, pilule contraceptive, grossesse de 10 jours avec
+     dialogue de choix, placement en orphelinat ou interruption, congé maternité,
+     thèmes soumis au consentement, lactation, crèche, naissances simples/jumelles
+     et compteurs par fille/club. Le calendrier est celui du jeu Unity.
   5. Crée les lanceurs :
        - Lancer_VenusClub_Linux.sh          (jeu natif + extension intégrée)
        - Lancer_VenusClub_Linux_Vanilla.sh  (jeu natif original, sans extension)

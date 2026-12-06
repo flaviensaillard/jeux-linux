@@ -1,45 +1,63 @@
 EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
-Cette extension est chargée dans le jeu Unity Linux via BepInEx (pas dans
+Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
 Corrupted Academy). Le lanceur Linux principal la démarre automatiquement.
-Le bouton « SANTÉ & FAMILLES » s'affiche en haut à gauche; il ouvre un panneau
-à l'esthétique sombre et rose, sans remplacer les écrans du jeu.
+Le bouton « SANTÉ & FAMILLES » ouvre un panneau Unity sombre et rose, assorti
+à l'ambiance du jeu, sans remplacer ses écrans existants.
 
-Fonctions
----------
-- Clinique à débloquer, dépistage et traitement d'IST, prévention activable.
-- Suivi de fertilité individuel, désactivé par défaut; grossesse possible après
-  une finition vaginale « Inside » lorsque le suivi a été activé.
-- Progression de grossesse sur 7 journées du calendrier Unity; suivi prénatal,
-  congé maternité de 3 journées après la naissance et lactation suivie 7 jours.
-- Consentement individuel et révocable pour les thèmes fétichistes grossesse,
-  lactation et post-accouchement; campagne de club uniquement pendant la période
-  concernée et uniquement après opt-in explicite.
-- Liste des bébés, santé/âge, soins journaliers et crèche à débloquer.
+Grossesse et choix
+------------------
+- Suivi individuel de fertilité, activé par défaut pour les nouvelles parties.
+  Il peut être désactivé par fille.
+- La pilule se prescrit par fille ($100), puis coûte $5 par journée du jeu.
+  Elle réduit fortement le risque de grossesse; la prévention de la clinique
+  peut être combinée avec elle. Si le club ne peut plus payer, la pilule s'arrête.
+- Lorsqu'une grossesse est détectée, la fille interrompt le jeu pour annoncer
+  la nouvelle et demander conseil. La progression du calendrier se suspend
+  jusqu'au choix : la soutenir pour garder l'enfant, convenir d'un placement à
+  l'orphelinat après la naissance, ou lui conseiller une interruption ($400,
+  confirmée dans une seconde fenêtre).
+- Une grossesse dure 10 journées du calendrier natif `GMClubData.day`.
+  Le suivi prénatal coûte $200 par visite. Après la naissance, la fille observe
+  3 jours de récupération et la lactation est suivie pendant 7 jours.
 - Les filles enceintes ou en récupération sont bloquées à l'assignation cabine.
+  Un accouchement peut donner des jumeaux : probabilité de 5% par grossesse.
+
+Bébés et compteurs
+------------------
+- Les enfants gardés sont listés au club avec leur mère, leur âge et leur santé.
+  Sans crèche, les soins sont manuels ($100 par bébé et par jour); la crèche du
+  club coûte $2 500 à débloquer, apporte des soins passifs et réduit les soins
+  manuels à $50.
+- Compteurs persistants : naissances totales dans le club, enfants confiés à
+  l'orphelinat, interruptions de grossesse et nombre de bébés nés par fille.
+  Les jumeaux comptent deux bébés.
+- Les préférences fétichistes grossesse/lactation/post-partum sont individuelles,
+  facultatives et révocables. Les campagnes correspondantes exigent l'opt-in et
+  ne sont proposées que pendant la période en question.
+- La clinique fournit le dépistage et le traitement d'IST ainsi qu'une prévention
+  générale. Ces événements sont une mécanique fictive de jeu, pas un avis médical.
 
 Installation
 ------------
-Le portage `creer-version-linux.sh` installe automatiquement le plugin compilé
-si `release/VenusClubHealth.dll` est présent. La version Linux principale lance
-BepInEx avec cette extension; `Lancer_VenusClub_Linux_Vanilla.sh` démarre le jeu
-sans extension. La traduction reste facultative avec `--sans-fr`; le plugin peut
-continuer d'être installé avec BepInEx. `--sans-plugin` désactive l'extension.
+Le portage `creer-version-linux.sh` installe le plugin compilé depuis
+`release/VenusClubHealth.dll`. La version Linux principale lance BepInEx avec
+l'extension; `Lancer_VenusClub_Linux_Vanilla.sh` démarre le jeu sans elle.
+La traduction reste facultative avec `--sans-fr`; `--sans-plugin` désactive
+l'extension.
 
-Pour installer sur un portage Linux déjà converti (sans reconvertir le jeu) :
+Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
   ./installer-sante-famille.sh /chemin/vers/VenusClub-Linux
 
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
 
-Il faut le SDK .NET 8. Le projet ne copie pas UnityEngine.CoreModule de
-compilation dans le jeu : le stub sous `UnityCoreStub/` sert uniquement à la
-compilation et n'est jamais installé.
+Le SDK .NET 8 est requis. Le stub sous `UnityCoreStub/` ne sert qu'à compiler et
+n'est jamais copié dans le jeu.
 
 Données
 -------
-L'état de l'extension est conservé dans
-`BepInEx/config/VenusClubHealth.sav`, séparément des sauvegardes natives du jeu.
-Le calendrier progresse uniquement lorsque le compteur `GMClubData.day` du jeu
-avance; aucun temps réel ni calendrier parallèle n'est utilisé.
+L'état de l'extension est conservé dans `BepInEx/config/VenusClubHealth.sav`,
+séparément des sauvegardes natives. Le temps avance uniquement avec le compteur
+de jours du jeu; aucun calendrier ou minuteur parallèle n'est utilisé.

@@ -7,11 +7,11 @@ using System.Linq;
 using System.Reflection;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Venus Club Health & Family", "1.0.0")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.1.0")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
-    private const int PregnancyLength = 7; // jours du calendrier du jeu
+    private const int PregnancyLength = 10; // journées du calendrier du jeu
     private const int PostpartumLength = 3;
     private const int LactationLength = 7;
     private const string SaveFileName = "VenusClubHealth.sav";
@@ -25,6 +25,10 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private string _notice = "";
     private int _lastGameDay = -1;
     private int _nextBabyId = 1;
+    private int _totalBabiesBorn;
+    private int _orphanageCount;
+    private int _abortionCount;
+    private bool _abortConfirm;
     private int _selectedGirl;
     private int _scrollOffset;
     private bool _clinic;
@@ -35,7 +39,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private sealed class GirlHealth
     {
-        public bool Fertility;
+        public bool Fertility = true;
+        public bool ContraceptivePill;
+        public bool PregnancyDecisionPending;
+        public string PregnancyChoice = "";
+        public int BabiesBorn;
         public int PregnancyDays;
         public int PostpartumDays;
         public int LactationDays;
@@ -88,18 +96,20 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         try
         {
             if (ClubData() == null) return;
+            bool pregnancyDecision = HasPendingPregnancyDecision();
+            if (pregnancyDecision) _windowOpen = true;
             SetGuiColor(0.88f, 0.18f, 0.49f, 1f);
             if (Button(14, 14, 168, 34, _windowOpen ? "FERMER · SANTÉ" : "SANTÉ & FAMILLES"))
                 _windowOpen = !_windowOpen;
             SetGuiColor(1f, 1f, 1f, 1f);
-            if (!_windowOpen) return;
+            if (!_windowOpen && !pregnancyDecision) return;
 
             int sw = ScreenDimension("width", 1280);
             int sh = ScreenDimension("height", 720);
             float x = Math.Max(12, (sw - 900) / 2f);
             float y = Math.Max(12, (sh - 650) / 2f);
             Box(x, y, 900, 650, "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
-            Label(x + 22, y + 38, 850, 24, "Suivi facultatif · Les préférences de thèmes restent désactivées jusqu'à l'accord explicite de chaque fille.");
+            Label(x + 22, y + 38, 850, 24, "Suivi médical fictif · Les préférences fétichistes restent désactivées jusqu'à l'accord explicite de chaque fille.");
 
             DrawGlobalButtons(x, y);
             DrawGirlPanel(x, y);
@@ -107,6 +117,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             DrawLog(x, y);
             if (!String.IsNullOrEmpty(_notice))
                 Label(x + 22, y + 620, 850, 22, _notice);
+            if (pregnancyDecision)
+                DrawPregnancyDecision(sw, sh);
         }
         catch (Exception e)
         {
@@ -144,52 +156,57 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         Label(x + 92, top + 45, 380, 28, name + "  ·  " + (_selectedGirl + 1) + "/" + roster.Length);
         if (Button(x + 500, top + 42, 40, 32, "›")) _selectedGirl = (_selectedGirl + 1) % roster.Length;
 
-        string pregnancy = health.PregnancyDays > 0 ? "Grossesse : jour " + health.PregnancyDays + "/" + PregnancyLength :
+        string pregnancy = health.PregnancyDecisionPending ? "Annonce de grossesse : choix à discuter" :
+            health.PregnancyDays > 0 ? "Grossesse : jour " + health.PregnancyDays + "/" + PregnancyLength :
             health.PostpartumDays > 0 ? "Récupération post-partum : " + health.PostpartumDays + " jour(s)" : "Aucune grossesse en cours";
         Label(x + 42, top + 88, 505, 22, pregnancy);
         Label(x + 42, top + 112, 505, 22, "Lactation suivie : " + health.LactationDays + " jour(s) restant(s)");
         string infection = health.Screened ? (String.IsNullOrEmpty(health.Infection) ? "aucune infection détectée" : health.Infection) : "dépistage non effectué";
         Label(x + 42, top + 136, 505, 22, "IST : " + infection);
-        Label(x + 42, top + 160, 505, 22, "Fertilité : " + (health.Fertility ? "suivie" : "désactivée") + "  ·  Congé maternité : " + (health.PregnancyDays > 0 || health.PostpartumDays > 0 ? "oui" : "non"));
+        Label(x + 42, top + 160, 505, 22, "Congé maternité : " + (health.PregnancyDays > 0 || health.PostpartumDays > 0 ? "oui" : "non") + "  ·  Enfants nés pour elle : " + health.BabiesBorn);
 
         float row = top + 195;
         if (_clinic && Button(x + 42, row, 165, 34, "DÉPISTER · $100")) TestGirl(name, health);
         if (_clinic && health.Screened && !String.IsNullOrEmpty(health.Infection) && Button(x + 218, row, 175, 34, "TRAITER · $350")) TreatGirl(name, health);
         if (_clinic && health.PregnancyDays > 0 && Button(x + 404, row, 138, 34, "SUIVI · $200")) Prenatal(name, health);
 
-        row += 43;
-        if (Button(x + 42, row, 500, 32, health.Fertility ? "DÉSACTIVER LE SUIVI DE FERTILITÉ" : "ACTIVER LE SUIVI DE FERTILITÉ"))
+        row += 42;
+        if (Button(x + 42, row, 242, 32, health.Fertility ? "FERTILITÉ : ACTIVÉE" : "ACTIVER LA FERTILITÉ"))
         {
             health.Fertility = !health.Fertility;
-            _notice = "Préférence de fertilité mise à jour pour " + name + ".";
+            _notice = "Suivi de fertilité mis à jour pour " + name + ".";
             SaveState();
         }
-        row += 40;
-        if (Button(x + 42, row, 500, 30, "Fétichisme grossesse : " + ConsentLabel(health.PregnancyThemeConsent))) ToggleConsent(name, health, "pregnancy");
-        row += 35;
-        if (Button(x + 42, row, 500, 30, "Fétichisme lactation : " + ConsentLabel(health.LactationThemeConsent))) ToggleConsent(name, health, "lactation");
-        row += 35;
-        if (Button(x + 42, row, 500, 30, "Fétichisme post-accouchement : " + ConsentLabel(health.PostpartumThemeConsent))) ToggleConsent(name, health, "postpartum");
+        string pillLabel = health.ContraceptivePill ? "PILULE : ACTIVE ($5/j)" : "PRESCRIRE LA PILULE ($100)";
+        if (Button(x + 298, row, 244, 32, pillLabel)) ToggleContraceptivePill(name, health);
+        Label(x + 42, top + 278, 500, 20, "Consentements fétichistes facultatifs et révocables :");
+        row = top + 302;
+        if (Button(x + 42, row, 160, 32, "Grossesse · " + ConsentLabel(health.PregnancyThemeConsent))) ToggleConsent(name, health, "pregnancy");
+        if (Button(x + 212, row, 160, 32, "Lactation · " + ConsentLabel(health.LactationThemeConsent))) ToggleConsent(name, health, "lactation");
+        if (Button(x + 382, row, 160, 32, "Post-partum · " + ConsentLabel(health.PostpartumThemeConsent))) ToggleConsent(name, health, "postpartum");
 
         float rightX = x + 590;
-        Box(rightX, top, 288, 350, "CAMPAGNES CONSENTIES");
-        Label(rightX + 18, top + 43, 255, 38, "Uniquement si la fille a activé cette préférence et se trouve dans la période correspondante.");
+        Box(rightX, top, 288, 370, "COMPTEURS & CAMPAGNES");
+        Label(rightX + 18, top + 43, 255, 22, "Bébés nés dans le club : " + _totalBabiesBorn);
+        Label(rightX + 18, top + 66, 255, 22, "Enfants confiés à l'orphelinat : " + _orphanageCount);
+        Label(rightX + 18, top + 89, 255, 22, "Interruptions de grossesse : " + _abortionCount);
+        Label(rightX + 18, top + 116, 255, 35, "Campagnes uniquement avec opt-in et pendant la période concernée.");
         bool eligiblePreg = health.PregnancyDays > 0 && health.PregnancyThemeConsent;
         bool eligibleLact = health.LactationDays > 0 && health.LactationThemeConsent;
         bool eligiblePost = health.PostpartumDays > 0 && health.PostpartumThemeConsent;
-        if (eligiblePreg && Button(rightX + 18, top + 105, 252, 38, "CAMPAGNE GROSSESSE · $150")) RunTheme(name, health, "grossesse");
-        if (eligibleLact && Button(rightX + 18, top + 152, 252, 38, "CAMPAGNE LACTATION · $150")) RunTheme(name, health, "lactation");
-        if (eligiblePost && Button(rightX + 18, top + 199, 252, 38, "CAMPAGNE POST-PARTUM · $150")) RunTheme(name, health, "postpartum");
+        if (eligiblePreg && Button(rightX + 18, top + 160, 252, 34, "CAMPAGNE GROSSESSE · $150")) RunTheme(name, health, "grossesse");
+        if (eligibleLact && Button(rightX + 18, top + 202, 252, 34, "CAMPAGNE LACTATION · $150")) RunTheme(name, health, "lactation");
+        if (eligiblePost && Button(rightX + 18, top + 244, 252, 34, "CAMPAGNE POST-PARTUM · $150")) RunTheme(name, health, "postpartum");
         if (!eligiblePreg && !eligibleLact && !eligiblePost)
-            Label(rightX + 18, top + 110, 255, 70, "Aucune campagne actuellement disponible. Les choix de consentement peuvent être modifiés à tout moment.");
-        Label(rightX + 18, top + 264, 255, 58, "Chaque campagne coûte $150 et rapporte réputation et points Nicole.");
+            Label(rightX + 18, top + 162, 255, 64, "Aucune campagne ouverte pour cette fille actuellement.");
+        Label(rightX + 18, top + 300, 255, 48, "Une campagne coûte $150 et rapporte réputation et points Nicole.");
     }
 
     private void DrawBabyPanel(float x, float y)
     {
         float bx = x + 22;
         float by = y + 486;
-        Box(bx, by, 856, 92, "CRÈCHE & BÉBÉS  ·  " + _babies.Count + "");
+        Box(bx, by, 856, 92, "CRÈCHE · ENFANTS GARDÉS : " + _babies.Count + " / NAISSANCES DANS LE CLUB : " + _totalBabiesBorn);
         if (_babies.Count == 0)
         {
             Label(bx + 18, by + 40, 800, 24, "Aucun bébé enregistré. Les naissances et les soins suivent le calendrier des journées du jeu.");
@@ -210,6 +227,62 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         if (_log.Count > 0)
             Label(x + 22, y + 590, 856, 24, "ACTUALITÉ : " + _log[0]);
+    }
+
+    private bool HasPendingPregnancyDecision()
+    {
+        return _girls.Values.Any(g => g.PregnancyDecisionPending);
+    }
+
+    private void DrawPregnancyDecision(int screenWidth, int screenHeight)
+    {
+        KeyValuePair<string, GirlHealth> pending = _girls.FirstOrDefault(kv => kv.Value.PregnancyDecisionPending);
+        if (pending.Value == null) return;
+        float width = 760;
+        float height = 285;
+        float x = Math.Max(12, (screenWidth - width) / 2f);
+        float y = Math.Max(12, (screenHeight - height) / 2f);
+        Box(x, y, width, height, "NOUVELLE IMPORTANTE · CONFIDENTIEL");
+        Label(x + 24, y + 48, 710, 55, pending.Key + " vous annonce : « Je suis enceinte. Je ne sais pas encore quoi faire… Qu'est-ce que tu me conseilles ? »");
+        Label(x + 24, y + 108, 710, 38, "La grossesse est suspendue à sa demande pendant que vous en discutez. Tu peux la soutenir, choisir avec elle de confier le bébé, ou lui conseiller une interruption.");
+
+        if (_abortConfirm)
+        {
+            Label(x + 24, y + 154, 710, 30, "Confirmer l'interruption de grossesse ? Cette décision ne pourra pas être annulée.");
+            if (Button(x + 45, y + 205, 310, 42, "CONFIRMER · SOINS $400")) ConfirmAbortion(pending.Key, pending.Value);
+            if (Button(x + 405, y + 205, 310, 42, "REVENIR AUX CHOIX")) _abortConfirm = false;
+        }
+        else
+        {
+            if (Button(x + 24, y + 188, 225, 50, "LA SOUTENIR POUR GARDER")) ChoosePregnancyPlan(pending.Key, pending.Value, "keep");
+            if (Button(x + 267, y + 188, 225, 50, "CONFIER À L'ORPHELINAT")) ChoosePregnancyPlan(pending.Key, pending.Value, "orphanage");
+            if (Button(x + 510, y + 188, 225, 50, "LUI CONSEILLER D'AVORTER")) _abortConfirm = true;
+        }
+    }
+
+    private void ChoosePregnancyPlan(string name, GirlHealth health, string plan)
+    {
+        health.PregnancyChoice = plan;
+        health.PregnancyDecisionPending = false;
+        _abortConfirm = false;
+        _notice = plan == "keep" ? name + " a choisi de poursuivre la grossesse; elle gardera le bébé." :
+            name + " a choisi de poursuivre la grossesse et confiera le bébé à l'orphelinat après la naissance.";
+        AddLog(_notice);
+        SaveState();
+    }
+
+    private void ConfirmAbortion(string name, GirlHealth health)
+    {
+        if (!Spend(400)) { _notice = "Il faut $400 pour les soins d'interruption."; return; }
+        health.PregnancyDays = 0;
+        health.PregnancyDecisionPending = false;
+        health.PregnancyChoice = "";
+        health.PrenatalVisits = 0;
+        _abortionCount++;
+        _abortConfirm = false;
+        _notice = "L'interruption a été réalisée pour " + name + ".";
+        AddLog(_notice);
+        SaveState();
     }
 
     private static string ConsentLabel(bool value) { return value ? "OUI (révocable)" : "NON"; }
@@ -257,6 +330,26 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         health.PrenatalVisits++; _notice = "Suivi prénatal enregistré pour " + name + "."; SaveState();
     }
 
+    private void ToggleContraceptivePill(string name, GirlHealth health)
+    {
+        if (health.ContraceptivePill)
+        {
+            health.ContraceptivePill = false;
+            _notice = "Pilule contraceptive arrêtée pour " + name + ".";
+        }
+        else if (!Spend(100))
+        {
+            _notice = "Il faut $100 pour prescrire la pilule à " + name + ".";
+            return;
+        }
+        else
+        {
+            health.ContraceptivePill = true;
+            _notice = "Pilule prescrite à " + name + " : $5 par journée de jeu, sauf pendant grossesse et congé post-partum.";
+        }
+        SaveState();
+    }
+
     private void ToggleConsent(string name, GirlHealth health, string theme)
     {
         if (theme == "pregnancy") health.PregnancyThemeConsent = !health.PregnancyThemeConsent;
@@ -302,20 +395,47 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             {
                 GirlHealth health = entry.Value;
                 bool gaveBirthToday = false;
-                if (health.PregnancyDays > 0)
+                if (health.ContraceptivePill && health.PregnancyDays == 0 && health.PostpartumDays == 0 && !Spend(5))
+                {
+                    health.ContraceptivePill = false;
+                    _notice = "La pilule de " + entry.Key + " a été suspendue : fonds insuffisants pour le renouvellement.";
+                    AddLog(_notice);
+                }
+                if (health.PregnancyDays > 0 && !health.PregnancyDecisionPending)
                 {
                     health.PregnancyDays++;
                     if (health.PregnancyDays >= PregnancyLength)
                     {
                         health.PregnancyDays = 0; health.PostpartumDays = PostpartumLength; health.LactationDays = LactationLength;
-                        BabyRecord baby = new BabyRecord();
-                        baby.Id = _nextBabyId++; baby.Mother = entry.Key; baby.Name = "Bébé de " + entry.Key;
-                        baby.Health = health.PrenatalVisits > 0 ? 90 : 80; baby.AgeDays = 0; baby.LastCareDay = -1;
-                        _babies.Add(baby); gaveBirthToday = true;
-                        AddLog("Naissance : " + baby.Name + " rejoint la crèche.");
+                        int litterSize = Rng.NextDouble() < 0.05 ? 2 : 1;
+                        _totalBabiesBorn += litterSize;
+                        health.BabiesBorn += litterSize;
+                        string plan = health.PregnancyChoice;
+                        if (plan == "orphanage")
+                        {
+                            _orphanageCount += litterSize;
+                            AddLog("Naissance de " + litterSize + " bébé(s) de " + entry.Key + " : ils sont confiés à l'orphelinat selon le choix convenu.");
+                        }
+                        else
+                        {
+                            for (int i = 0; i < litterSize; i++)
+                            {
+                                BabyRecord baby = new BabyRecord();
+                                baby.Id = _nextBabyId++; baby.Mother = entry.Key;
+                                baby.Name = "Bébé de " + entry.Key + (litterSize > 1 ? " · naissance multiple " + (i + 1) : "");
+                                baby.Health = health.PrenatalVisits > 0 ? 90 : 80; baby.AgeDays = -1; baby.LastCareDay = -1;
+                                _babies.Add(baby);
+                            }
+                            AddLog(_nursery
+                                ? "Naissance de " + litterSize + " bébé(s) de " + entry.Key + " : ils rejoignent la crèche du club."
+                                : "Naissance de " + litterSize + " bébé(s) de " + entry.Key + " : ils restent au club et demandent des soins réguliers.");
+                        }
+                        health.PrenatalVisits = 0;
+                        health.PregnancyChoice = "";
+                        gaveBirthToday = true;
                     }
                 }
-                else if (health.PostpartumDays > 0)
+                else if (health.PregnancyDays == 0 && health.PostpartumDays > 0)
                 {
                     health.PostpartumDays--;
                 }
@@ -428,12 +548,17 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string methodName = __originalMethod == null ? "" : __originalMethod.Name;
         bool insideFinish = methodName.IndexOf("InsideButtonPress", StringComparison.OrdinalIgnoreCase) >= 0 &&
                             methodName.IndexOf("Anal", StringComparison.OrdinalIgnoreCase) < 0;
+        double pregnancyChance = _instance._prevention ? 0.008 : 0.12;
+        if (health.ContraceptivePill) pregnancyChance = _instance._prevention ? 0.001 : 0.01;
         if (insideFinish && isSexCategory && health.Fertility && health.PregnancyDays == 0 && health.PostpartumDays == 0 &&
-            Rng.NextDouble() < (_instance._prevention ? 0.008 : 0.12))
+            !health.PregnancyDecisionPending && Rng.NextDouble() < pregnancyChance)
         {
             health.PregnancyDays = 1;
-            _instance.AddLog("Grossesse confirmée pour " + name + " : suivi de " + PregnancyLength + " jours de jeu.");
-            _instance._notice = name + " est enceinte et commence son congé maternité.";
+            health.PregnancyDecisionPending = true;
+            health.PregnancyChoice = "";
+            _instance._windowOpen = true;
+            _instance.AddLog(name + " vous annonce qu'elle est enceinte et vous demande conseil.");
+            _instance._notice = name + " souhaite parler avec vous de sa grossesse.";
         }
         _instance.SaveState();
     }
@@ -471,6 +596,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         object data = ClubData();
         if (data == null) { _notice = "Données du club indisponibles."; return false; }
+        int available = ReadInt(data, "money", -1);
+        if (available >= 0 && available < amount) return false;
         try
         {
             MethodInfo method = data.GetType().GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -603,15 +730,25 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 {
                     _clinic = p[1] == "1"; _prevention = p[2] == "1"; _nursery = p[3] == "1";
                     Int32.TryParse(p[4], out _lastGameDay); Int32.TryParse(p[5], out _nextBabyId);
+                    if (p.Length > 6) Int32.TryParse(p[6], out _totalBabiesBorn);
+                    if (p.Length > 7) Int32.TryParse(p[7], out _orphanageCount);
+                    if (p.Length > 8) Int32.TryParse(p[8], out _abortionCount);
                 }
                 else if (p[0] == "G" && p.Length >= 13)
                 {
                     string name = Uri.UnescapeDataString(p[1]);
                     GirlHealth h = new GirlHealth();
-                    h.Fertility = p[2] == "1"; Int32.TryParse(p[3], out h.PregnancyDays); Int32.TryParse(p[4], out h.PostpartumDays);
+                    h.Fertility = p[2] == "1";
+                    if (p.Length < 17) h.Fertility = true; // Migration: l'ancien défaut empêchait toute grossesse.
+                    Int32.TryParse(p[3], out h.PregnancyDays); Int32.TryParse(p[4], out h.PostpartumDays);
                     Int32.TryParse(p[5], out h.LactationDays); h.Infection = Uri.UnescapeDataString(p[6]); h.Screened = p[7] == "1";
                     h.PregnancyThemeConsent = p[8] == "1"; h.LactationThemeConsent = p[9] == "1"; h.PostpartumThemeConsent = p[10] == "1";
-                    Int32.TryParse(p[11], out h.PrenatalVisits); Int32.TryParse(p[12], out h.LastThemeDay); _girls[name] = h;
+                    Int32.TryParse(p[11], out h.PrenatalVisits); Int32.TryParse(p[12], out h.LastThemeDay);
+                    if (p.Length > 13) h.ContraceptivePill = p[13] == "1";
+                    if (p.Length > 14) h.PregnancyDecisionPending = p[14] == "1";
+                    if (p.Length > 15) h.PregnancyChoice = Uri.UnescapeDataString(p[15]);
+                    if (p.Length > 16) Int32.TryParse(p[16], out h.BabiesBorn);
+                    _girls[name] = h;
                 }
                 else if (p[0] == "B" && p.Length >= 7)
                 {
@@ -621,6 +758,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 }
                 else if (p[0] == "L" && p.Length >= 2) _log.Add(Uri.UnescapeDataString(p[1]));
             }
+            foreach (IGrouping<string, BabyRecord> motherGroup in _babies.GroupBy(b => b.Mother, StringComparer.OrdinalIgnoreCase))
+            {
+                GirlHealth motherHealth = GetHealth(motherGroup.Key);
+                motherHealth.BabiesBorn = Math.Max(motherHealth.BabiesBorn, motherGroup.Count());
+            }
+            _totalBabiesBorn = Math.Max(_totalBabiesBorn, Math.Max(_girls.Values.Sum(g => g.BabiesBorn), _babies.Count));
+            if (_nextBabyId <= 0) _nextBabyId = 1;
+            if (_babies.Count > 0) _nextBabyId = Math.Max(_nextBabyId, _babies.Max(b => b.Id) + 1);
         }
         catch (Exception e) { Logger.LogWarning("Sauvegarde santé ignorée : " + e.Message); }
     }
@@ -632,11 +777,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (String.IsNullOrEmpty(_savePath)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(_savePath));
             List<string> lines = new List<string>();
-            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId);
+            lines.Add("M\t" + B(_clinic) + "\t" + B(_prevention) + "\t" + B(_nursery) + "\t" + _lastGameDay + "\t" + _nextBabyId + "\t" + _totalBabiesBorn + "\t" + _orphanageCount + "\t" + _abortionCount);
             foreach (KeyValuePair<string, GirlHealth> kv in _girls)
             {
                 GirlHealth h = kv.Value;
-                lines.Add("G\t" + E(kv.Key) + "\t" + B(h.Fertility) + "\t" + h.PregnancyDays + "\t" + h.PostpartumDays + "\t" + h.LactationDays + "\t" + E(h.Infection) + "\t" + B(h.Screened) + "\t" + B(h.PregnancyThemeConsent) + "\t" + B(h.LactationThemeConsent) + "\t" + B(h.PostpartumThemeConsent) + "\t" + h.PrenatalVisits + "\t" + h.LastThemeDay);
+                lines.Add("G\t" + E(kv.Key) + "\t" + B(h.Fertility) + "\t" + h.PregnancyDays + "\t" + h.PostpartumDays + "\t" + h.LactationDays + "\t" + E(h.Infection) + "\t" + B(h.Screened) + "\t" + B(h.PregnancyThemeConsent) + "\t" + B(h.LactationThemeConsent) + "\t" + B(h.PostpartumThemeConsent) + "\t" + h.PrenatalVisits + "\t" + h.LastThemeDay + "\t" + B(h.ContraceptivePill) + "\t" + B(h.PregnancyDecisionPending) + "\t" + E(h.PregnancyChoice) + "\t" + h.BabiesBorn);
             }
             foreach (BabyRecord b in _babies)
                 lines.Add("B\t" + b.Id + "\t" + E(b.Mother) + "\t" + E(b.Name) + "\t" + b.AgeDays + "\t" + b.Health + "\t" + b.LastCareDay);
