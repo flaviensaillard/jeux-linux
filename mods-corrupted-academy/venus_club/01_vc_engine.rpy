@@ -142,20 +142,6 @@ init -1 python:
             self.broker_days_left = 0
             self.broker_id = None
             self.crown_jewel = False
-            # Health, fertility and family-management state (saved with the girl).
-            self.sti_infections = []
-            self.sti_tested = False
-            self.fertility_enabled = False
-            self.pregnancy_days = 0
-            self.pregnancy_theme_opt_in = False
-            self.lactation_theme_opt_in = False
-            self.postpartum_theme_opt_in = False
-            self.lactation_days = 0
-            self.postpartum_days = 0
-            self.maternity_leave = False
-            self.last_baby_care_day = -1
-            self.health_theme_day = -1
-            self.prenatal_visits = 0
 
             t_idx = abs(hash(gid)) % len(VC_GIRL_TRAITS)
             self.trait_name, self.trait_desc, self.trait_job = VC_GIRL_TRAITS[t_idx]
@@ -401,7 +387,7 @@ init -1 python:
             for b in self.booths:
                 if b.is_empty():
                     for g in state.recruited_girls():
-                        if g.energy >= 10 and g.broker_days_left == 0 and g.pregnancy_days <= 0 and g.postpartum_days <= 0 and self.girl_in_any_booth(g.id) == 0:
+                        if g.energy >= 10 and g.broker_days_left == 0 and self.girl_in_any_booth(g.id) == 0:
                             self.assign_girl_to_booth(state, g.id, b.number)
                             placed += 1
                             break
@@ -417,8 +403,6 @@ init -1 python:
                 return f"{g.name} travaille pour un Broker ({g.broker_days_left}j restants)."
             if g.energy < 10:
                 return f"{g.name} est épuisée (<10% énergie)."
-            if g.pregnancy_days > 0 or g.postpartum_days > 0:
-                return f"{g.name} est en congé maternité et ne travaille pas actuellement."
             old = self.girl_in_any_booth(gid)
             if old:
                 return f"{g.name} est déjà en Cabine {old}."
@@ -553,7 +537,6 @@ init -1 python:
             self.ap_earned += 5
 
             if g:
-                self.resolve_health_exposure(g, b.current_act, fin_key)
                 g.popularity = min(100, g.popularity + (2 if g.trait_name == "Social Butterfly" else 1))
                 g.openness = min(100, g.openness + 1)
                 gain = 2 if (g.trait_name == "Scholar" or g.costume_name == "Skill gain increase") else 1
@@ -570,15 +553,11 @@ init -1 python:
 
             b.clear_client()
             if g:
-                if g.pregnancy_days > 0 or g.postpartum_days > 0:
+                b.current_act = VC_ACTS[0][0]
+                b.current_video = g.pick_video_for(b.current_act)
+                if g.energy < 10:
                     b.girl_id = None
-                    self.log_event(f"{g.name} quitte la cabine pour son congé maternité.")
-                else:
-                    b.current_act = VC_ACTS[0][0]
-                    b.current_video = g.pick_video_for(b.current_act)
-                    if g.energy < 10:
-                        b.girl_id = None
-                        self.log_event(f"{g.name} quitte la cabine (épuisée).")
+                    self.log_event(f"{g.name} quitte la cabine (épuisée).")
             if self.zoomed_booth_num == booth_num:
                 self.zoomed_booth_num = None
             return f"Session terminée : +${total_session} !"
@@ -706,12 +685,6 @@ init -1 python:
             self.nicole_portrait_idx = 2
             self.theme_night_active = False
             self.muted = False
-            self.clinic_level = 0
-            self.contraception_active = False
-            self.nursery_level = 0
-            self.babies = []
-            self.next_baby_id = 1
-            self.health_log = []
 
             self.girls = {}
             self.selected_girl_id = None
@@ -1055,7 +1028,7 @@ init -1 python:
             return True, "+20 Pts Nicole échangés contre $100 !"
 
         def start_night_shift(self):
-            if not any(g.energy >= 10 and g.broker_days_left == 0 and g.pregnancy_days <= 0 and g.postpartum_days <= 0 for g in self.recruited_girls()):
+            if not any(g.energy >= 10 and g.broker_days_left == 0 for g in self.recruited_girls()):
                 return False, "Aucune fille disponible (>= 10% énergie et pas en mission Broker)."
             self.night_shift = VCNightShift(self)
             return True, "Soirée lancée !"
@@ -1082,136 +1055,6 @@ init -1 python:
             )
             self.night_shift = None
             time_manager.skip_time(hours=3)
-
-        def resolve_health_exposure(self, g, act_key, fin_key):
-            """Resolve fictional health risks after an adult club session."""
-            sexual = act_key.startswith(("Sex/", "Group/"))
-            vaginal = act_key.startswith("Sex/") and act_key != "Sex/Anal"
-            protected = self.clinic_level > 0 and self.contraception_active
-            if sexual and random.random() < (0.004 if protected else 0.025):
-                infection = random.choice(["Chlamydia", "Gonorrhée", "Syphilis"])
-                if infection not in g.sti_infections:
-                    g.sti_infections.append(infection)
-                    g.sti_tested = False
-                    self.health_log.insert(0, f"{g.name} : dépistage recommandé après une exposition potentielle.")
-                    self.health_log = self.health_log[:8]
-            if (vaginal and fin_key == "Inside/Creampie" and g.fertility_enabled
-                    and g.pregnancy_days <= 0 and g.postpartum_days <= 0):
-                chance = 0.008 if protected else 0.12
-                if random.random() < chance:
-                    g.pregnancy_days = 1
-                    g.maternity_leave = True
-                    self.health_log.insert(0, f"{g.name} : grossesse confirmée. Congé maternité commencé.")
-                    self.health_log = self.health_log[:8]
-
-        def clinic_action(self, action, gid=None):
-            g = self.girls.get(gid) if gid else None
-            if action == "clinic":
-                if self.clinic_level:
-                    return False, "La clinique du club est déjà ouverte."
-                if player.cash < 1500:
-                    return False, "$1 500 requis pour ouvrir la clinique."
-                player.modify_cash(-1500)
-                self.clinic_level = 1
-                return True, "Clinique ouverte : dépistage et soins disponibles."
-            if action == "contraception":
-                if not self.clinic_level:
-                    return False, "Ouvrez d'abord la clinique."
-                self.contraception_active = not self.contraception_active
-                return True, "Prévention " + ("activée." if self.contraception_active else "désactivée.")
-            if action == "nursery":
-                if self.nursery_level:
-                    return False, "La crèche est déjà ouverte."
-                if player.cash < 2500:
-                    return False, "$2 500 requis pour aménager la crèche."
-                player.modify_cash(-2500)
-                self.nursery_level = 1
-                return True, "Crèche ouverte : soins quotidiens et garde disponibles."
-            if not self.clinic_level:
-                return False, "Ouvrez d'abord la clinique."
-            if not g or not g.recruited:
-                return False, "Sélectionnez une fille recrutée."
-            if action == "prenatal":
-                if g.pregnancy_days <= 0:
-                    return False, "Aucune grossesse en cours."
-                if player.cash < 200:
-                    return False, "$200 requis pour le suivi prénatal."
-                player.modify_cash(-200)
-                g.prenatal_visits = int(getattr(g, "prenatal_visits", 0)) + 1
-                return True, f"Suivi prénatal de {g.name} enregistré."
-            if action == "test":
-                if player.cash < 100:
-                    return False, "$100 requis pour un dépistage."
-                player.modify_cash(-100)
-                g.sti_tested = True
-                result = ", ".join(g.sti_infections) if g.sti_infections else "aucune infection détectée"
-                return True, f"Dépistage de {g.name} : {result}."
-            if action == "treat":
-                if not g.sti_tested:
-                    return False, "Effectuez d'abord un dépistage."
-                if not g.sti_infections:
-                    return False, "Aucun traitement nécessaire."
-                cost = 350 * len(g.sti_infections)
-                if player.cash < cost:
-                    return False, f"${cost} requis pour le traitement complet."
-                player.modify_cash(-cost)
-                g.sti_infections = []
-                return True, f"Traitement terminé pour {g.name}."
-            return False, "Action médicale inconnue."
-
-        def toggle_health_preference(self, gid, preference):
-            g = self.girls.get(gid)
-            if not g or not g.recruited:
-                return False, "Fille introuvable."
-            field_map = {
-                "fertility": "fertility_enabled",
-                "pregnancy_theme": "pregnancy_theme_opt_in",
-                "lactation_theme": "lactation_theme_opt_in",
-                "postpartum_theme": "postpartum_theme_opt_in",
-            }
-            field = field_map.get(preference)
-            if not field:
-                return False, "Préférence inconnue."
-            setattr(g, field, not bool(getattr(g, field, False)))
-            return True, f"Préférence mise à jour pour {g.name}."
-
-        def run_health_theme(self, gid, theme):
-            g = self.girls.get(gid)
-            if not g or not g.recruited:
-                return False, "Fille introuvable."
-            prefs = {
-                "pregnancy": ("pregnancy_theme_opt_in", g.pregnancy_days > 0),
-                "lactation": ("lactation_theme_opt_in", g.lactation_days > 0),
-                "postpartum": ("postpartum_theme_opt_in", g.postpartum_days > 0),
-            }
-            item = prefs.get(theme)
-            if not item or not item[0] or not getattr(g, item[0], False) or not item[1]:
-                return False, "Ce thème n'est pas disponible ou n'a pas été accepté par la fille."
-            if g.health_theme_day == getattr(time_manager, "day", 0):
-                return False, "Une seule campagne santé/thème par fille et par jour."
-            if player.cash < 150:
-                return False, "$150 requis pour la campagne promotionnelle."
-            player.modify_cash(-150)
-            g.health_theme_day = getattr(time_manager, "day", 0)
-            self.reputation += 3
-            self.assistant_points += 4
-            self.health_log.insert(0, f"Campagne {theme} réalisée avec l'accord de {g.name}.")
-            self.health_log = self.health_log[:8]
-            return True, f"Campagne consentie réalisée : +3 Réputation, +4 Pts Nicole."
-
-        def care_for_baby(self, baby_id):
-            baby = next((b for b in self.babies if b.get("id") == baby_id), None)
-            if not baby:
-                return False, "Bébé introuvable."
-            if baby.get("last_care_day") == getattr(time_manager, "day", 0):
-                return False, "Les soins du jour ont déjà été donnés."
-            cost = 50 if self.nursery_level else 100
-            if player.cash < cost:
-                return False, f"${cost} requis pour les soins du bébé."
-            player.modify_cash(-cost)
-            baby["health"] = min(100, int(baby.get("health", 70)) + 25)
-            baby["last_care_day"] = getattr(time_manager, "day", 0)
-            return True, "Soins du bébé effectués."
 
         def daily_update(self):
             morale_on = any(g.backoffice_job == "MORALE" for g in self.girls.values() if g.recruited)
@@ -1257,35 +1100,6 @@ init -1 python:
                                     if av:
                                         av[0].recruited = True
 
-                # Grossesse (7 jours simulés), récupération post-partum et allaitement optionnel.
-                if g.pregnancy_days > 0:
-                    g.pregnancy_days += 1
-                    if g.pregnancy_days >= 7:
-                        g.pregnancy_days = 0
-                        g.postpartum_days = 3
-                        g.lactation_days = 7
-                        g.maternity_leave = True
-                        baby = {"id": self.next_baby_id, "name": f"Bébé de {g.name}", "mother_id": g.id,
-                                "health": 80, "days_old": 0, "last_care_day": -1}
-                        self.next_baby_id += 1
-                        self.babies.append(baby)
-                        self.health_log.insert(0, f"Naissance : {baby['name']} rejoint la crèche.")
-                        self.health_log = self.health_log[:8]
-                elif g.postpartum_days > 0:
-                    g.postpartum_days -= 1
-                    if g.postpartum_days <= 0:
-                        g.postpartum_days = 0
-                        g.maternity_leave = False
-                if g.lactation_days > 0:
-                    g.lactation_days -= 1
-
-            for baby in self.babies:
-                baby["days_old"] = int(baby.get("days_old", 0)) + 1
-                if self.nursery_level:
-                    baby["health"] = min(100, int(baby.get("health", 80)) + 3)
-                elif baby.get("last_care_day") != getattr(time_manager, "day", 0):
-                    baby["health"] = max(10, int(baby.get("health", 80)) - 5)
-
             # Revenus passifs Investisseurs
             if hasattr(renpy.store, "player") and renpy.store.player:
                 for inv in VC_INVESTORS:
@@ -1302,20 +1116,7 @@ init -1 python:
     def vc_ensure_state():
         if getattr(renpy.store, "venus_club", None) is None:
             renpy.store.venus_club = VenusClubState()
-        st = renpy.store.venus_club
-        for name, value in (("clinic_level", 0), ("contraception_active", False), ("nursery_level", 0),
-                            ("babies", []), ("next_baby_id", 1), ("health_log", [])):
-            if not hasattr(st, name):
-                setattr(st, name, value)
-        for g in getattr(st, "girls", {}).values():
-            for name, value in (("sti_infections", []), ("sti_tested", False), ("fertility_enabled", False),
-                                ("pregnancy_days", 0), ("pregnancy_theme_opt_in", False),
-                                ("lactation_theme_opt_in", False), ("postpartum_theme_opt_in", False),
-                                ("lactation_days", 0), ("postpartum_days", 0), ("maternity_leave", False),
-                                ("last_baby_care_day", -1), ("health_theme_day", -1), ("prenatal_visits", 0)):
-                if not hasattr(g, name):
-                    setattr(g, name, value)
-        return st
+        return renpy.store.venus_club
 
     def vc_after_load_hook():
         vc_ensure_state().scan_girlpacks()
