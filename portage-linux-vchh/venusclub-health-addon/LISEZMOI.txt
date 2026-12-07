@@ -2,24 +2,27 @@ EXTENSION SANTÉ & FAMILLES — VENUS'S CLUB HAPPY HOUR
 ====================================================
 
 Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
-Corrupted Academy). La version 1.7.16 place l'accès Santé & Familles dans la
-barre supérieure, avant « Nobody » et à l'écart du compteur d'argent, au lieu
-du bouton cloné qui se retrouvait derrière Missions/Rendez-vous. Le panneau
-IMGUI bloque désormais le traitement des clics par les modules UI du jeu tant
-qu'il est ouvert, afin qu'un clic ne déclenche pas un bouton situé derrière; son
-fond est maintenant dessiné en opaque pour garder le texte lisible. Pour les
-vignettes Travail/Repos, il charge le portrait depuis le dossier de la fille
-associée à chaque vignette plutôt que de réutiliser son sprite déjà chargé. Les
-lignes `VIGNETTE_MAP` du journal détaillent maintenant fille, dossier, source et
-index de chaque carte. Ces changements n'ont pas encore été vérifiés en jeu. Les chemins locaux des
-images et vidéos sont résolus sans tenir compte de la casse. La lecture vidéo
-conserve un chemin absolu Linux; les fichiers non vidéo sont retirés des galeries
-et les choix sont triés de façon stable. Les vidéos WebM peuvent être converties
-en MP4 sans supprimer les originaux avec `../convert-girlpack-webm-linux.sh`.
-Le lanceur Linux principal démarre l'extension. Dans le club, le bouton Santé &
-Familles ouvre le panneau de gestion. Le
-plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà chargées
-par le jeu et embarque quatre icônes maison
+Corrupted Academy). Santé & Familles place son accès dans la barre supérieure,
+avant « Nobody » et à l'écart du compteur d'argent. Son panneau bloque le
+traitement des clics par les modules UI du jeu tant qu'il est ouvert et utilise
+un fond opaque pour garder le texte lisible. Les vignettes du planning Travail /
+Repos sont désormais gérées par un module BepInEx séparé :
+`release/VenusClubPlanningPortraits.dll`. Ce module repère les composants de
+chaque carte, retrouve l'image associée à la fille et réapplique sa vignette
+pendant la mise à jour du planning. Ses lignes `VIGNETTE_MAP` dans le journal
+BepInEx donnent fille, dossier, source et résultat de chaque association. Le
+correctif précédent n'a pas résolu le problème signalé et ce module séparé doit
+encore être vérifié en jeu; ne pas considérer les miniatures comme validées.
+
+L'installateur `installer-sante-famille.sh` installe les deux DLL et conserve les
+anciennes en fichiers `.bak`. Les chemins locaux des images et vidéos sont
+résolus sans tenir compte de la casse. La lecture vidéo conserve un chemin
+absolu Linux; les fichiers non vidéo sont retirés des galeries et les choix sont
+triés de façon stable. Les vidéos WebM peuvent être converties en MP4 sans
+supprimer les originaux avec `../convert-girlpack-webm-linux.sh`. Le lanceur
+Linux principal démarre les extensions. Dans le club, le bouton Santé & Familles
+ouvre le panneau de gestion. Le plugin réutilise à l'exécution les textures
+fuchsia/vert/argent déjà chargées par le jeu et embarque quatre icônes maison
 (grossesse, pilule, cocktail lacté, collecte de lait). Certains clients affichent
 une demande spéciale de fille enceinte ou allaitante; le joueur choisit ensuite
 manuellement une fille compatible dans l'interface du jeu. L'intégration des

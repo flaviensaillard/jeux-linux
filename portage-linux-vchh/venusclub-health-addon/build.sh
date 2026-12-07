@@ -18,10 +18,15 @@ fi
 
 OUT="$HERE/.build"
 rm -rf "$OUT"
-mkdir -p "$OUT/stub" "$OUT/plugin" "$HERE/release"
+mkdir -p "$OUT/stub" "$OUT/plugin" "$OUT/planning-portraits" "$HERE/release"
 dotnet build "$HERE/UnityCoreStub/UnityCoreStub.csproj" -c Release -o "$OUT/stub"
 dotnet build "$HERE/VenusClubHealthAddon.csproj" -c Release -o "$OUT/plugin" \
   -p:BepInExDir="$BEPINEX_DIR" \
   -p:UnityCoreStubPath="$OUT/stub/UnityEngine.dll"
+dotnet build "$HERE/PlanningPortraits/PlanningPortraits.csproj" -c Release -o "$OUT/planning-portraits" \
+  -p:BepInExDir="$BEPINEX_DIR"
 cp "$OUT/plugin/VenusClubHealth.dll" "$HERE/release/VenusClubHealth.dll"
-echo "Plugin prêt : $HERE/release/VenusClubHealth.dll"
+cp "$OUT/planning-portraits/VenusClubPlanningPortraits.dll" "$HERE/release/VenusClubPlanningPortraits.dll"
+echo "Plugins prêts :"
+echo "  $HERE/release/VenusClubHealth.dll"
+echo "  $HERE/release/VenusClubPlanningPortraits.dll"

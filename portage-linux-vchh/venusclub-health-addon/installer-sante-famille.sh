@@ -16,8 +16,13 @@ if [[ -z "$DEST" || ! -x "$DEST/${APP_NAME}.x86_64" || ! -d "$DEST/${APP_NAME}_D
   exit 2
 fi
 PLUGIN="$HERE/release/VenusClubHealth.dll"
+PORTRAIT_PLUGIN="$HERE/release/VenusClubPlanningPortraits.dll"
 if [[ ! -s "$PLUGIN" ]]; then
   echo "DLL Santé & Familles absente : $PLUGIN" >&2
+  exit 2
+fi
+if [[ ! -s "$PORTRAIT_PLUGIN" ]]; then
+  echo "DLL autonome de miniatures du planning absente : $PORTRAIT_PLUGIN" >&2
   exit 2
 fi
 PATH_PATCHER="$PORTAGE_DIR/patch_vchh_linux_paths.py"
@@ -72,7 +77,24 @@ if [[ -f "$PLUGIN_TARGET" ]]; then
   cp -a "$PLUGIN_TARGET" "$PLUGIN_TARGET.bak.$PLUGIN_BACKUP_STAMP"
 fi
 install -m 0644 "$PLUGIN" "$PLUGIN_TARGET"
-echo "Anciennes copies du plugin conservées en .bak; une seule DLL active sera chargée."
+
+PORTRAIT_PLUGIN_DIR="$PLUGIN_ROOT/VenusClubPlanningPortraits"
+PORTRAIT_PLUGIN_TARGET="$PORTRAIT_PLUGIN_DIR/VenusClubPlanningPortraits.dll"
+mkdir -p "$PORTRAIT_PLUGIN_DIR"
+while IFS= read -r -d '' old_plugin; do
+  if [[ "$(basename "$old_plugin")" == VenusClubPlanningPortraits*.dll ]] || \
+     grep -aFq 'arena.venusclub.planningportraits' "$old_plugin"; then
+    if [[ "$old_plugin" != "$PORTRAIT_PLUGIN_TARGET" ]]; then
+      cp -a "$old_plugin" "$old_plugin.bak.$PLUGIN_BACKUP_STAMP"
+      rm -- "$old_plugin"
+    fi
+  fi
+done < <(find "$PLUGIN_ROOT" -type f -iname '*.dll' -print0)
+if [[ -f "$PORTRAIT_PLUGIN_TARGET" ]]; then
+  cp -a "$PORTRAIT_PLUGIN_TARGET" "$PORTRAIT_PLUGIN_TARGET.bak.$PLUGIN_BACKUP_STAMP"
+fi
+install -m 0644 "$PORTRAIT_PLUGIN" "$PORTRAIT_PLUGIN_TARGET"
+echo "Anciennes copies des deux plugins conservées en .bak; une seule DLL active de chaque module sera chargée."
 chmod +x "$DEST/run_bepinex.sh" "$DEST/${APP_NAME}.x86_64"
 
 if [[ ! -e "$DEST/Lancer_VenusClub_Linux_Vanilla.sh" ]]; then

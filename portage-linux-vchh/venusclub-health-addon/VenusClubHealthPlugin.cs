@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.16")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.17")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1219,23 +1219,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 Logger.LogInfo("Portrait local appliqué à la fiche du personnel après chargement natif.");
             }
 
-            Type planningType = FindType("NewPlanningBehaviors, Assembly-CSharp");
-            if (planningType != null)
-            {
-                MethodInfo fillPlanningLists = planningType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                    .FirstOrDefault(m => m.Name == "FillLists" && m.GetParameters().Length == 0);
-                MethodInfo planningListPostfix = GetType().GetMethod("AfterPlanningListsFilled", BindingFlags.NonPublic | BindingFlags.Static);
-                if (fillPlanningLists != null && planningListPostfix != null)
-                {
-                    ApplyPatch(harmony, patchMethod, hmCtor, fillPlanningLists, planningListPostfix, false);
-                    Logger.LogInfo("Portraits girlpack appliqués aux vignettes Travail/Repos.");
-                }
-                MethodInfo planningUpdate = planningType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                    .FirstOrDefault(m => m.Name == "Update" && m.GetParameters().Length == 0);
-                MethodInfo planningUpdatePostfix = GetType().GetMethod("AfterPlanningUiUpdated", BindingFlags.NonPublic | BindingFlags.Static);
-                if (planningUpdate != null && planningUpdatePostfix != null)
-                    ApplyPatch(harmony, patchMethod, hmCtor, planningUpdate, planningUpdatePostfix, false);
-            }
+            // Work/Rest thumbnails are maintained by the standalone VenusClubPlanningPortraits plugin.
 
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
