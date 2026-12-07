@@ -60,11 +60,13 @@ PLUGIN_TARGET="$PLUGIN_DIR/VenusClubHealth.dll"
 PLUGIN_BACKUP_STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$PLUGIN_DIR"
 while IFS= read -r -d '' old_plugin; do
-  if [[ "$old_plugin" != "$PLUGIN_TARGET" ]]; then
-    cp -a "$old_plugin" "$old_plugin.bak.$PLUGIN_BACKUP_STAMP"
-    rm -- "$old_plugin"
+  if grep -aFq 'arena.venusclub.health' "$old_plugin"; then
+    if [[ "$old_plugin" != "$PLUGIN_TARGET" ]]; then
+      cp -a "$old_plugin" "$old_plugin.bak.$PLUGIN_BACKUP_STAMP"
+      rm -- "$old_plugin"
+    fi
   fi
-done < <(find "$PLUGIN_ROOT" -type f -iname 'VenusClubHealth*.dll' -print0)
+done < <(find "$PLUGIN_ROOT" -type f -iname '*.dll' -print0)
 if [[ -f "$PLUGIN_TARGET" ]]; then
   cp -a "$PLUGIN_TARGET" "$PLUGIN_TARGET.bak.$PLUGIN_BACKUP_STAMP"
 fi
