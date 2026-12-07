@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-GAME_DIR="${1:-}"
-if [[ -z "$GAME_DIR" || ! -d "$GAME_DIR/Girlpacks" ]]; then
-  echo "Usage: $0 /chemin/vers/VenusClub-Linux" >&2
-  echo "Le dossier doit contenir Girlpacks/." >&2
+INPUT_DIR="${1:-}"
+if [[ -z "$INPUT_DIR" || ! -d "$INPUT_DIR" ]]; then
+  echo "Usage : $0 /chemin/vers/VenusClub-Linux-ou-un-sous-dossier-video" >&2
+  echo "Exemple : $0 \"$HOME/Téléchargements/VenusClub-Linux/Girlpacks/Nom/Videos\"" >&2
   exit 2
+fi
+if [[ -d "$INPUT_DIR/Girlpacks" ]]; then
+  # Whole-game mode: convert every MP4 under Girlpacks/.
+  VIDEO_DIR="$INPUT_DIR/Girlpacks"
+  LOG_DIR="$INPUT_DIR"
+else
+  # Targeted mode: recursively convert only the supplied video folder.
+  VIDEO_DIR="$INPUT_DIR"
+  LOG_DIR="$INPUT_DIR"
 fi
 if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
   echo "ffmpeg et ffprobe sont requis. Sur Linux Mint/Ubuntu : sudo apt install ffmpeg" >&2
@@ -20,7 +29,7 @@ if ! ffmpeg -hide_banner -v error -h encoder=libvpx >/dev/null 2>&1 || \
 fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-LOG_FILE="$GAME_DIR/conversion-mp4-vers-webm-$STAMP.log"
+LOG_FILE="$LOG_DIR/conversion-mp4-vers-webm-$STAMP.log"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
 converted=0
@@ -29,9 +38,9 @@ skipped_temp=0
 failed=0
 conflicts=0
 
-mapfile -d '' -t SOURCES < <(find "$GAME_DIR/Girlpacks" -type f -iname '*.mp4' -print0)
+mapfile -d '' -t SOURCES < <(find "$VIDEO_DIR" -type f -iname '*.mp4' -print0)
 total=${#SOURCES[@]}
-echo "Conversion MP4 → WebM VP8/Vorbis dans : $GAME_DIR/Girlpacks"
+echo "Conversion MP4 → WebM VP8/Vorbis dans : $VIDEO_DIR"
 echo "MP4 trouvés : $total"
 echo "Les MP4 source seront supprimés uniquement après validation complète du WebM."
 echo "Journal : $LOG_FILE"
