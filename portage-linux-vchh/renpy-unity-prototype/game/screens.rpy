@@ -38,12 +38,12 @@ init python:
             return False
         girl_id = source.split(":", 1)[1]
         booth_index = int(target.split(":", 1)[1])
-        assigned = economy.assign_night_girl(game_state, girl_id, booth_index)
+        assigned = economy.assign_night_girl(game_state, girl_id, booth_index, renpy.random)
         renpy.restart_interaction()
         return assigned
 
     def _advance_night(state):
-        still_running = economy.tick_night(state, 0.25, renpy.random)
+        still_running = economy.tick_night(state, 0.05, renpy.random)
         if not still_running:
             renpy.end_interaction("time")
 
@@ -51,7 +51,7 @@ init python:
         night = state.get("night") or {}
         busy = {g.get("id") for g in state.get("staff", []) if g.get("night_booth") is not None}
         return next((g["id"] for g in state.get("staff", [])
-                     if g.get("working") and g.get("id") not in busy and g.get("energy", 0) >= 20), None)
+                     if g.get("working") and g.get("id") not in busy and g.get("energy", 0) > 0), None)
 
     def _night_booth_art(slot):
         name = "night_booth_%02d.png" % (slot + 1) if slot < 4 else "night_booth_modular_%02d.png" % (slot + 1)
@@ -98,18 +98,17 @@ screen resource_bar():
             ysize 54
             add "images/unity-ui/icon_money.png" xpos 24 ypos 15 xsize 43 ysize 23 fit "contain"
             text "[game_state['money']] $" xpos 75 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_mafia.png" xpos 250 ypos 12 xsize 22 ysize 29 fit "contain"
-            text "[game_state['influence']]" xpos 279 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_connection.png" xpos 345 ypos 13 xsize 21 ysize 27 fit "contain"
-            text "[game_state['connections']]" xpos 373 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_police.png" xpos 493 ypos 13 xsize 20 ysize 27 fit "contain"
-            text "[game_state['influence']]" xpos 519 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_popularity.png" xpos 615 ypos 14 xsize 27 ysize 24 fit "contain"
-            text "[game_state['reputation']]" xpos 649 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_star_full.png" xpos 805 ypos 14 xsize 22 ysize 22 fit "contain"
-            text "[game_state['assistant_points']]" xpos 835 ypos 18 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_day.png" xpos 1086 ypos 15 xsize 28 ysize 22 fit "contain"
-            text "[game_state['day']]" xpos 1121 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_popularity.png" xpos 250 ypos 14 xsize 27 ysize 24 fit "contain"
+            text "[game_state['reputation']]" xpos 284 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_mafia.png" xpos 470 ypos 12 xsize 22 ysize 29 fit "contain"
+            text "[game_state['influence']]" xpos 500 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_connection.png" xpos 690 ypos 13 xsize 21 ysize 27 fit "contain"
+            text "[game_state['connections']]" xpos 720 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_day.png" xpos 930 ypos 15 xsize 28 ysize 22 fit "contain"
+            text "[game_state['day']]" xpos 965 ypos 18 size 17 bold True color "#ffffff"
+            if game_state['day'] >= 2:
+                add "images/unity-ui/icon_star_full.png" xpos 1120 ypos 14 xsize 22 ysize 22 fit "contain"
+                text "[game_state['assistant_points']]" xpos 1150 ypos 18 size 17 bold True color "#ffffff"
             add "images/unity-ui/icon_sound.png" xpos 1225 ypos 15 xsize 23 ysize 23 fit "contain"
 
 screen club_hub():
@@ -226,7 +225,7 @@ screen service_screen():
     add Solid("#07030bc9")
     use resource_bar
     $ night = game_state["night"]
-    timer 0.25 repeat True action Function(_advance_night, game_state)
+    timer 0.05 repeat True action Function(_advance_night, game_state)
 
     frame:
         xpos 18
@@ -243,8 +242,8 @@ screen service_screen():
             text "TEMPS RESTANT" size 16 bold True color "#ffffff"
             text "[int(night['remaining'])] s" size 22 bold True color "#fff2a8"
             bar:
-                value (60.0 - night["remaining"])
-                range 60.0
+                value (night["duration"] - night["remaining"])
+                range night["duration"]
                 xsize 430
                 ysize 18
                 yalign 0.5
@@ -272,7 +271,7 @@ screen service_screen():
             $ booth_busy = girl.get("night_booth")
             drag:
                 drag_name ("girl:%s" % girl["id"])
-                draggable (girl["working"] and booth_busy is None and girl["energy"] >= 20 and not night["paused"])
+                draggable (girl["working"] and booth_busy is None and girl["energy"] > 0 and not night["paused"])
                 droppable False
                 drag_raise True
                 dragged _night_dragged
@@ -344,6 +343,14 @@ screen service_screen():
                                         xsize 170
                                         ysize 10
                                     text "+[client['earnings']] $" size 11 bold True color "#bdffb5"
+                                    if client["attention"]:
+                                        text "[client['dialogue']] ([int(client['help_remaining'])] s)" size 9 color "#fff1af" xmaximum 178
+                                        hbox:
+                                            spacing 3
+                                            for help_type in economy.available_night_help(game_state):
+                                                textbutton economy.NIGHT_HELP_LABELS[help_type] style "prototype_button_compact" action Function(economy.help_night_client, game_state, index, help_type, renpy.random)
+                                        if not economy.available_night_help(game_state):
+                                            text "SERVICE NON DÉBLOQUÉ" size 9 color "#ffc0c0"
                                 elif client is not None:
                                     hbox:
                                         spacing 6
@@ -356,12 +363,16 @@ screen service_screen():
                                     text "[client['dialogue']]" size 10 color "#ffffff" xmaximum 178
                                     if client["attention"]:
                                         hbox:
-                                            spacing 4
-                                            textbutton "RASSURER" style "prototype_button_compact" action Function(economy.help_night_client, game_state, index)
-                                            textbutton "IGNORER" style "prototype_button_compact" action Function(economy.ignore_night_client, game_state, index)
+                                            spacing 3
+                                            for help_type in economy.available_night_help(game_state):
+                                                textbutton economy.NIGHT_HELP_LABELS[help_type] style "prototype_button_compact" action Function(economy.help_night_client, game_state, index, help_type, renpy.random)
+                                        if not economy.available_night_help(game_state):
+                                            text "SERVICE NON DÉBLOQUÉ" size 9 color "#ffc0c0"
                                     elif available_girl_id:
-                                        textbutton "AFFECTER [next(g['name'] for g in game_state['staff'] if g['id'] == available_girl_id)]" style "prototype_button_green" action Function(economy.assign_night_girl, game_state, available_girl_id, index)
+                                        text "TEMPS RESTANT : [int(client['session_left'])] s" size 10 color "#ffe8a0"
+                                        textbutton "AFFECTER [next(g['name'] for g in game_state['staff'] if g['id'] == available_girl_id)]" style "prototype_button_green" action Function(economy.assign_night_girl, game_state, available_girl_id, index, renpy.random)
                                     else:
+                                        text "TEMPS RESTANT : [int(client['session_left'])] s" size 10 color "#ffe8a0"
                                         text "DÉPOSEZ UNE EMPLOYÉE ICI" size 10 bold True color "#ffe7a6"
 
     frame:

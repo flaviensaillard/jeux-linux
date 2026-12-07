@@ -31,11 +31,11 @@ POLICY_WORK_CATEGORY = {
     "threesome_finish": "group", "orgy": "group", "group_finish": "group",
 }
 
-# Prices, names and level caps mirror the existing Venus's Club catalog. Kitchen
-# is included from the Unity TextAsset data; its listed prices are prototype estimates.
+# Catalog prices and levels are read from the existing Unity Improvement TextAssets.
 UPGRADES = [
     {"id": "new_booths", "name": "Nouvelles cabines", "desc": "+1 cabine active par niveau.", "money": [500, 2000, 5000, 10000], "max": 4},
     {"id": "bar", "name": "Bar & boissons", "desc": "Débloque progressivement le service des boissons.", "money": [300, 2500, 5000, 8000, 15000], "max": 5},
+    {"id": "cigarette_dispenser", "name": "Distributeur de cigarettes", "desc": "Débloque les cigarettes demandées par les clients.", "money": [300, 2500, 5000, 8000, 15000], "max": 5},
     {"id": "condom_dispenser", "name": "Distributeur de préservatifs", "desc": "Débloque des services de protection.", "money": [400, 1800, 4000, 8000], "max": 4},
     {"id": "pharmacy", "name": "Pharmacie / stimulants", "desc": "Débloque progressivement la pharmacie du club.", "money": [800, 2500, 6000, 12000], "max": 4},
     {"id": "security", "name": "Sécurité du club", "desc": "Réduit les incidents et plaintes.", "money": [800, 2000, 5000, 10000], "max": 4},
@@ -252,7 +252,7 @@ def work_all(state):
     for girl in state["staff"]:
         if assigned >= available_slots:
             break
-        if girl["working"] or girl["energy"] < 20:
+        if girl["working"] or girl["energy"] <= 0:
             continue
         types = available_work_types(state)
         if not types:
@@ -273,7 +273,7 @@ def toggle_work(state, girl_id):
         girl["working"] = False
         state["last_message"] = "%s est retirée du planning de travail." % girl["name"]
         return True
-    if girl["energy"] < 20:
+    if girl["energy"] <= 0:
         state["last_message"] = "%s manque d'énergie pour travailler." % girl["name"]
         return False
     if sum(bool(g["working"]) for g in state["staff"]) >= capacity(state):
@@ -398,13 +398,18 @@ def run_service(state, rng=None):
     return report
 
 
-# Timings de la cabine relevés dans GlobalNumericVariables de la build Unity.
-# La durée de nuit est le compte à rebours global du mini-jeu BoothGame.
+# Timings relevés dans la logique Unity (BoothGameBehavior / BoothGameClientEnd).
+# Awake attend 2 s avant le premier client; les suivants utilisent 5 ± 2 s.
+# Chaque nouveau booth ajoute 30 s au compte à rebours global (TextAsset Unity).
 UNITY_NIGHT_SECONDS = 60.0
-UNITY_CLIENT_FIRST_SECONDS = 5.0
+UNITY_NEW_BOOTH_BONUS_SECONDS = 30.0
+UNITY_CLIENT_FIRST_SECONDS = 2.0
+UNITY_CLIENT_INTERVAL_SECONDS = 5.0
 UNITY_CLIENT_INTERVAL_JITTER = 2.0
 UNITY_BOOTH_SECONDS = 20.0
 UNITY_FINISH_WINDOW_SECONDS = 15.0
+UNITY_HELP_REQUEST_SECONDS = 5.0
+UNITY_HELP_REQUEST_JITTER = 3.0
 UNITY_ASK_HELP_SECONDS = 10.0
 UNITY_EARN_TICK_SECONDS = 1.0
 UNITY_BASE_EARNINGS = {
@@ -420,7 +425,7 @@ def _night_log(night, text):
 
 
 def start_night(state, rng=None):
-    """Start the Unity BoothGame loop with its verified 60-second clock."""
+    """Start the Unity BoothGame clock and booth roster."""
     rng = rng or random
     if state.get("night", {}).get("running"):
         return False
@@ -429,14 +434,15 @@ def start_night(state, rng=None):
         state["last_message"] = "Aucune employée n'est affectée aux cabines. Ouvrez d'abord le planning."
         return False
     for girl in workers:
-        if girl["energy"] < 20:
+        if girl["energy"] <= 0:
             state["last_message"] = "%s n'a pas assez d'énergie pour la nuit." % girl["name"]
             return False
         girl.pop("night_booth", None)
     state["night"] = {
         "running": True,
         "paused": False,
-        "remaining": UNITY_NIGHT_SECONDS,
+        "duration": UNITY_NIGHT_SECONDS + UNITY_NEW_BOOTH_BONUS_SECONDS * int(state["upgrades"].get("new_booths", 0)),
+        "remaining": UNITY_NIGHT_SECONDS + UNITY_NEW_BOOTH_BONUS_SECONDS * int(state["upgrades"].get("new_booths", 0)),
         "elapsed": 0.0,
         "spawn_in": UNITY_CLIENT_FIRST_SECONDS,
         "arrivals": 0,
@@ -446,12 +452,13 @@ def start_night(state, rng=None):
         "gross": 0,
         "earnings_by_girl": {girl["id"]: 0 for girl in workers},
         "clients_by_girl": {girl["id"]: 0 for girl in workers},
-        "events": ["La nuit commence : 01:00 pour gérer les cabines."],
+        "events": ["La nuit commence : %d secondes pour gérer les cabines." % int(
+            UNITY_NIGHT_SECONDS + UNITY_NEW_BOOTH_BONUS_SECONDS * int(state["upgrades"].get("new_booths", 0)))],
         "message": "Glissez une employée disponible sur un client en attente.",
         "booths": [{"booth_index": i, "client": None, "active": i < capacity(state)} for i in range(6)],
         "early_end": False,
     }
-    state["last_message"] = "La nuit est ouverte : le service dure 60 secondes."
+    state["last_message"] = "La nuit est ouverte : %d secondes au compteur." % int(state["night"]["duration"])
     return True
 
 
@@ -480,8 +487,11 @@ def _spawn_night_client(state, rng):
         "waited": 0.0,
         "attention": False,
         "girl_id": None,
-        "session_left": 0.0,
+        "session_left": UNITY_BOOTH_SECONDS,
         "earn_tick": 0.0,
+        "help_request_in": None,
+        "help_remaining": 0.0,
+        "help_type": None,
         "earnings": 0,
         "helped": False,
         "happiness": 100.0,
@@ -491,7 +501,7 @@ def _spawn_night_client(state, rng):
     return True
 
 
-def assign_night_girl(state, girl_id, booth_index):
+def assign_night_girl(state, girl_id, booth_index, rng=None):
     night = state.get("night")
     if not night or not night.get("running") or night.get("paused"):
         return False
@@ -509,16 +519,23 @@ def assign_night_girl(state, girl_id, booth_index):
     if any(g.get("night_booth") is not None for g in state["staff"] if g["id"] == girl_id):
         night["message"] = "%s est déjà occupée dans une autre cabine." % girl["name"]
         return False
-    if girl["energy"] < 20:
-        night["message"] = "%s manque d'énergie pour cette prestation." % girl["name"]
+    if girl["energy"] <= 0:
+        night["message"] = "%s n'a plus d'énergie pour cette prestation." % girl["name"]
         return False
     work = next((item for item in WORK_TYPES if item["id"] == client["wants"]), WORK_TYPES[0])
     if int(girl["skills"].get(work["skill"], 0)) <= 0:
         night["message"] = "%s ne maîtrise pas cette prestation." % girl["name"]
         return False
     client["girl_id"] = girl_id
-    client["session_left"] = UNITY_BOOTH_SECONDS
+    # Le compte à rebours client démarre à son arrivée, pas au dépôt de l'employée.
     client["earn_tick"] = 0.0
+    rng = rng or random
+    client["help_request_in"] = rng.uniform(
+        UNITY_HELP_REQUEST_SECONDS - UNITY_HELP_REQUEST_JITTER,
+        UNITY_HELP_REQUEST_SECONDS + UNITY_HELP_REQUEST_JITTER,
+    )
+    client["help_remaining"] = 0.0
+    client["help_type"] = rng.choice(("cigarettes", "boissons", "stimulants", "préservatif"))
     girl["night_booth"] = booth_index
     girl["work_xp"] += 1
     _night_log(night, "%s rejoint %s en cabine %d. La prestation dure 20 secondes." % (
@@ -535,17 +552,45 @@ def toggle_night_pause(state):
     return night["paused"]
 
 
-def help_night_client(state, booth_index):
+NIGHT_HELP_UPGRADES = {
+    "cigarettes": "cigarette_dispenser",
+    "boissons": "bar",
+    "stimulants": "pharmacy",
+    "préservatif": "condom_dispenser",
+}
+NIGHT_HELP_LABELS = {"cigarettes": "CIGARETTES", "boissons": "BOISSON",
+                     "stimulants": "STIMULANT", "préservatif": "PRÉSERVATIF"}
+
+
+def available_night_help(state):
+    """Unity only enables the matching consumable button after its improvement."""
+    return [kind for kind, upgrade in NIGHT_HELP_UPGRADES.items()
+            if int(state.get("upgrades", {}).get(upgrade, 0)) > 0]
+
+
+def help_night_client(state, booth_index, supplied, rng=None):
     night = state.get("night")
     if not night or not night.get("running") or booth_index < 0 or booth_index >= len(night["booths"]):
         return False
     client = night["booths"][booth_index].get("client")
-    if not client or not client["attention"] or client["girl_id"]:
+    if not client or not client["attention"] or not client.get("girl_id"):
         return False
-    client["helped"] = True
-    client["happiness"] = min(200.0, client["happiness"] + 20.0)
-    client["dialogue"] = "Merci, je patiente encore un peu."
-    _night_log(night, "Vous rassurez %s : il patiente encore." % client["name"])
+    if supplied not in available_night_help(state):
+        return False
+    if supplied == client["help_type"]:
+        client["happiness"] = min(200.0, client["happiness"] + 10.0)
+        client["dialogue"] = "Merci, c'est exactement ce qu'il me fallait."
+        _night_log(night, "Vous apportez %s à %s." % (supplied, client["name"]))
+    else:
+        client["happiness"] = max(0.0, client["happiness"] - 10.0)
+        client["dialogue"] = "Ce n'est pas ce que j'avais demandé."
+        _night_log(night, "%s reçoit le mauvais service auxiliaire." % client["name"])
+    client["attention"] = False
+    client["help_remaining"] = 0.0
+    client["help_request_in"] = (rng or random).uniform(
+        UNITY_HELP_REQUEST_SECONDS - UNITY_HELP_REQUEST_JITTER,
+        UNITY_HELP_REQUEST_SECONDS + UNITY_HELP_REQUEST_JITTER,
+    )
     return True
 
 
@@ -554,7 +599,7 @@ def ignore_night_client(state, booth_index):
     if not night or not night.get("running") or booth_index < 0 or booth_index >= len(night["booths"]):
         return False
     client = night["booths"][booth_index].get("client")
-    if not client or not client["attention"] or client["girl_id"]:
+    if not client or not client["attention"] or client.get("girl_id"):
         return False
     client["attention"] = False
     client["happiness"] = max(0.0, client["happiness"] - 20.0)
@@ -594,31 +639,55 @@ def tick_night(state, seconds=0.25, rng=None):
         return bool(night and night.get("running"))
     remaining_step = max(0.0, float(seconds))
     while remaining_step > 1e-8 and night["remaining"] > 1e-8:
-        active_sessions = [booth["client"]["session_left"] for booth in night["booths"]
-                           if booth["client"] and booth["client"]["girl_id"]]
-        next_boundary = min([remaining_step, 0.25, night["remaining"], night["spawn_in"]] + active_sessions)
-        step = max(1e-6, next_boundary)
+        client_timers = [booth["client"]["session_left"] for booth in night["booths"] if booth["client"]]
+        help_timers = [booth["client"]["help_request_in"] for booth in night["booths"]
+                       if booth["client"] and booth["client"]["girl_id"]
+                       and booth["client"]["help_request_in"] is not None
+                       and not booth["client"]["attention"]]
+        can_spawn = any(booth["active"] and booth["client"] is None for booth in night["booths"])
+        boundaries = [remaining_step, 0.25, night["remaining"]] + client_timers + help_timers
+        if can_spawn and night["spawn_in"] > 1e-8:
+            boundaries.append(night["spawn_in"])
+        step = max(1e-6, min(boundaries))
         night["remaining"] = max(0.0, night["remaining"] - step)
         night["elapsed"] += step
-        night["spawn_in"] -= step
+        if can_spawn:
+            night["spawn_in"] = max(0.0, night["spawn_in"] - step)
         remaining_step -= step
         for booth in night["booths"]:
             client = booth["client"]
             if not client:
                 continue
-            if not client["girl_id"]:
-                old_waited = client["waited"]
-                client["waited"] += step
-                if not client["attention"] and old_waited < UNITY_ASK_HELP_SECONDS <= client["waited"]:
-                    client["attention"] = True
-                    _night_log(night, "%s s'impatiente : choisissez une employée ou aidez-le." % client["name"])
-                continue
             client["session_left"] = max(0.0, client["session_left"] - step)
+            if not client["girl_id"]:
+                client["waited"] += step
+                if client["session_left"] <= 1e-8:
+                    night["missed"] += 1
+                    _night_log(night, "%s quitte le club sans employée." % client["name"])
+                    booth["client"] = None
+                continue
+            if client["help_request_in"] is not None and not client["attention"]:
+                client["help_request_in"] = max(0.0, client["help_request_in"] - step)
+                if client["help_request_in"] <= 1e-8:
+                    client["attention"] = True
+                    client["help_remaining"] = UNITY_ASK_HELP_SECONDS
+                    client["dialogue"] = "Pourriez-vous m'apporter [request] ?".replace("[request]", client["help_type"])
+                    _night_log(night, "%s demande : %s." % (client["name"], client["help_type"]))
+            elif client["attention"]:
+                client["help_remaining"] = max(0.0, client["help_remaining"] - step)
+                if client["help_remaining"] <= 1e-8:
+                    client["attention"] = False
+                    client["help_request_in"] = rng.uniform(
+                        UNITY_HELP_REQUEST_SECONDS - UNITY_HELP_REQUEST_JITTER,
+                        UNITY_HELP_REQUEST_SECONDS + UNITY_HELP_REQUEST_JITTER,
+                    )
             client["earn_tick"] += step
             girl = next((g for g in state["staff"] if g["id"] == client["girl_id"]), None)
             work = next(item for item in WORK_TYPES if item["id"] == client["wants"])
             while client["earn_tick"] >= UNITY_EARN_TICK_SECONDS and girl:
                 client["earn_tick"] -= UNITY_EARN_TICK_SECONDS
+                if girl["energy"] <= 0:
+                    continue
                 pay = UNITY_BASE_EARNINGS[work["id"]]
                 client["earnings"] += pay
                 night["gross"] += pay
@@ -627,12 +696,14 @@ def tick_night(state, seconds=0.25, rng=None):
                 girl["openness"] = min(100, girl["openness"] + 0.07)
             if client["session_left"] <= 1e-8:
                 _complete_night_session(state, booth["booth_index"], rng)
-        # The original generator starts after five seconds and then rolls 5±2s.
-        if night["spawn_in"] <= 1e-8:
+        # Unity only advances/generates when a booth is free. If full, the
+        # expired generator timer stays at zero and a client appears as soon as
+        # a booth opens again.
+        if night["spawn_in"] <= 1e-8 and any(b["active"] and b["client"] is None for b in night["booths"]):
             _spawn_night_client(state, rng)
             night["spawn_in"] = rng.uniform(
-                UNITY_CLIENT_FIRST_SECONDS - UNITY_CLIENT_INTERVAL_JITTER,
-                UNITY_CLIENT_FIRST_SECONDS + UNITY_CLIENT_INTERVAL_JITTER,
+                UNITY_CLIENT_INTERVAL_SECONDS - UNITY_CLIENT_INTERVAL_JITTER,
+                UNITY_CLIENT_INTERVAL_SECONDS + UNITY_CLIENT_INTERVAL_JITTER,
             )
         if step <= 1e-6:
             break

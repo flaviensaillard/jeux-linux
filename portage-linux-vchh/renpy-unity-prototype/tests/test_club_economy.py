@@ -14,12 +14,17 @@ from club_economy import (
     train,
     assign_night_girl,
     end_night,
+    help_night_client,
     start_night,
     tick_night,
     UNITY_NIGHT_SECONDS,
     UNITY_CLIENT_FIRST_SECONDS,
+    UNITY_CLIENT_INTERVAL_SECONDS,
     UNITY_CLIENT_INTERVAL_JITTER,
+    UNITY_BOOTH_SECONDS,
+    UNITY_NEW_BOOTH_BONUS_SECONDS,
     work_all,
+    available_night_help,
 )
 
 
@@ -97,15 +102,59 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertIsNone(run_service(self.state, random.Random(3)))
         self.assertEqual(self.state["day"], 1)
 
+    def test_new_booths_extend_night_and_low_energy_staff_can_still_work(self):
+        girl = self.state["staff"][0]
+        girl["energy"] = 1
+        self.assertTrue(toggle_work(self.state, girl["id"]))
+        self.assertTrue(buy_upgrade(self.state, "new_booths"))
+        self.assertTrue(start_night(self.state, random.Random(2)))
+        self.assertEqual(self.state["night"]["duration"], 60.0 + UNITY_NEW_BOOTH_BONUS_SECONDS)
+        self.assertEqual(self.state["night"]["remaining"], 90.0)
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, random.Random(2))
+        self.assertEqual(self.state["night"]["arrivals"], 1)
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0))
+
+    def test_unassigned_client_leaves_after_the_unity_booth_timer(self):
+        toggle_work(self.state, self.state["staff"][0]["id"])
+        self.assertTrue(start_night(self.state, random.Random(4)))
+        rng = random.Random(4)
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, rng)
+        self.assertIsNotNone(self.state["night"]["booths"][0]["client"])
+        tick_night(self.state, UNITY_BOOTH_SECONDS, rng)
+        self.assertIsNone(self.state["night"]["booths"][0]["client"])
+        self.assertGreaterEqual(self.state["night"]["missed"], 1)
+
+    def test_side_service_is_requested_during_work_and_requires_unlocked_equipment(self):
+        girl = self.state["staff"][0]
+        toggle_work(self.state, girl["id"])
+        self.state["upgrades"]["bar"] = 1
+        rng = random.Random(11)
+        self.assertTrue(start_night(self.state, rng))
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, rng)
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0, rng))
+        client = self.state["night"]["booths"][0]["client"]
+        self.assertIn("boissons", available_night_help(self.state))
+        self.assertNotIn("cigarettes", available_night_help(self.state))
+        client["help_type"] = "boissons"
+        before = client["happiness"]
+        client["help_request_in"] = 0.0
+        tick_night(self.state, 0.05, rng)
+        self.assertTrue(client["attention"])
+        self.assertTrue(help_night_client(self.state, 0, "boissons", rng))
+        self.assertEqual(client["happiness"], before + 10.0)
+        self.assertFalse(client["attention"])
+
     def test_live_night_uses_unity_duration_and_client_arrival_window(self):
         self.assertEqual(UNITY_NIGHT_SECONDS, 60.0)
-        self.assertEqual(UNITY_CLIENT_FIRST_SECONDS, 5.0)
+        self.assertEqual(UNITY_CLIENT_FIRST_SECONDS, 2.0)
+        self.assertEqual(UNITY_CLIENT_INTERVAL_SECONDS, 5.0)
         self.assertEqual(UNITY_CLIENT_INTERVAL_JITTER, 2.0)
+        self.assertEqual(UNITY_NEW_BOOTH_BONUS_SECONDS, 30.0)
         toggle_work(self.state, self.state["staff"][0]["id"])
         self.assertTrue(start_night(self.state, random.Random(7)))
         self.assertEqual(self.state["night"]["remaining"], 60.0)
         self.assertEqual(sum(b["active"] for b in self.state["night"]["booths"]), 2)
-        tick_night(self.state, 4.99, random.Random(7))
+        tick_night(self.state, 1.99, random.Random(7))
         self.assertEqual(self.state["night"]["arrivals"], 0)
         tick_night(self.state, 0.01, random.Random(7))
         self.assertEqual(self.state["night"]["arrivals"], 1)
