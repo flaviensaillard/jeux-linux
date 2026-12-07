@@ -2,9 +2,10 @@
 
 Rules are reconstructed from Assembly-CSharp.dll and Unity TextAssets. Core booth
 payout and policy modifiers are reconstructed from IL. Wardrobe prices, purchase,
-upgrade, equipping, and reputation-costume effects are modeled; other costume
-bonuses and crime/investor systems remain incomplete. Unsourced daily salary
-constants remain approximate.
+upgrade, equipping, and runtime effects for earnings, energy, help, reputation,
+work skills, openness, and booth duration are modeled; event-costume bonuses and
+crime/investor systems remain incomplete. Unsourced daily salary constants remain
+approximate.
 """
 from __future__ import annotations
 
@@ -611,6 +612,32 @@ UNITY_REPUTATION_COSTUME_MULTIPLIERS = {
     "Reputation increase": (1.5, 2.0, 2.5),
     "All increase": (1.1, 1.2, 1.3),
 }
+# Runtime float/int arrays initialized by GlobalNumericVariables in the Unity IL.
+UNITY_EARNINGS_COSTUME_MULTIPLIERS = {
+    "Earnings increase": (1.15, 1.30, 1.45),
+    "All increase": (1.05, 1.10, 1.15),
+}
+UNITY_HELP_COSTUME_MULTIPLIERS = {
+    "Helps increase": (1.5, 2.0, 2.5),
+    "All increase": (1.5, 2.0, 2.5),
+}
+UNITY_ENERGY_COSTUME_MULTIPLIERS = {
+    "Energy lost decrease": (0.8, 0.6, 0.4),
+    "All increase": (0.95, 0.90, 0.85),
+}
+UNITY_SKILL_COSTUME_THRESHOLD_REDUCTIONS = {
+    "Skill gain increase": (15, 20, 25),
+    "All increase": (3, 5, 7),
+}
+UNITY_OPENNESS_COSTUME_BONUSES = {
+    "Skill gain increase": (0.02, 0.03, 0.04),
+    "All increase": (0.006, 0.01, 0.014),
+}
+UNITY_INTERACTION_DURATION_COSTUME_MULTIPLIERS = {
+    "Interaction duration increase": (1.25, 1.5, 1.75),
+    "Interaction duration decrease": (0.8, 0.66, 0.57),
+    "All increase": (1.125, 1.25, 1.375),
+}
 UNITY_FINISHER_POPULARITY_GAIN = 1.0
 UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
 UNITY_FINISHER_HAPPINESS_BOOST = 100.0
@@ -721,8 +748,9 @@ def _unity_help_happiness_amount(state, help_type):
     level = int(state.get("upgrades", {}).get(upgrade_id, 0))
     max_level = UPGRADE_BY_ID[upgrade_id]["max"]
     extra_levels = max(0, min(level - 1, max_level - 2))
-    return UNITY_HELP_HAPPINESS_BOOST + (
+    amount = UNITY_HELP_HAPPINESS_BOOST + (
         UNITY_HELP_IMPROVEMENT_HAPPINESS_BOOST * extra_levels)
+    return amount * _unity_costume_effect(state, UNITY_HELP_COSTUME_MULTIPLIERS, 1.0)
 
 
 def _unity_openness_gain(state, girl, work):
@@ -731,6 +759,7 @@ def _unity_openness_gain(state, girl, work):
         return 0.0
     gain = UNITY_OPENNESS_GAIN_PER_EARN_TICK + _unity_investment_total_value(
         state, UNITY_OPENNESS_GAIN_INVESTMENT_TYPE)
+    gain += _unity_costume_effect(state, UNITY_OPENNESS_COSTUME_BONUSES, 0.0)
     if int(girl.get("power", 0)) == 18:
         gain *= 2.0
     return max(0.0, gain)
@@ -762,6 +791,9 @@ def _unity_earnings_tick(state, girl, client, work, rng):
     if int(client.get("client_group", 0)) >= 1 and power == 15:
         multiplier += 0.25
     amount = int(round(base_amount * multiplier))
+    earnings_costume_multiplier = _unity_costume_effect(
+        state, UNITY_EARNINGS_COSTUME_MULTIPLIERS, 1.0)
+    amount = int(round(amount * earnings_costume_multiplier))
     if power == 21:
         amount = int(round(amount * (0.0, 0.75, 1.25, 1.5, 2.0)[rng.randrange(0, 5)]))
     elif power == 18:
@@ -771,9 +803,29 @@ def _unity_earnings_tick(state, girl, client, work, rng):
     return amount
 
 
-def _unity_skill_gain(girl, work, rng):
-    """Apply Unity's work-XP threshold roll and power 1 modifier."""
-    roll = rng.randrange(0, 100) - UNITY_STAT_GAIN_CHANCE_THRESHOLD
+def _unity_session_duration(state):
+    """BoothGameClient.Start applies the active costume multiplier to its timer."""
+    return UNITY_BOOTH_SECONDS * _unity_costume_effect(
+        state, UNITY_INTERACTION_DURATION_COSTUME_MULTIPLIERS, 1.0)
+
+
+def _unity_energy_loss(state, girl):
+    maid_level = int(state.get("upgrades", {}).get("maid", 0))
+    loss = UNITY_ENERGY_LOSS_PER_EARN_TICK * (
+        1.0 - UNITY_MAID_ENERGY_LOSS_REDUCTION * maid_level)
+    loss *= _unity_costume_effect(state, UNITY_ENERGY_COSTUME_MULTIPLIERS, 1.0)
+    if int(girl.get("power", 0)) == 9:
+        loss *= 0.5
+    return max(0.0, loss)
+
+
+def _unity_skill_gain(girl, work, rng, state=None):
+    """Apply Unity's work-XP threshold, costume boost, and power 1 modifier."""
+    threshold = UNITY_STAT_GAIN_CHANCE_THRESHOLD
+    if state is not None:
+        threshold -= _unity_costume_effect(
+            state, UNITY_SKILL_COSTUME_THRESHOLD_REDUCTIONS, 0)
+    roll = rng.randrange(0, 100) - threshold
     if int(girl.get("power", 0)) == 1:
         # IL: (roll - 10) / (0.75 + 0.5 * JobValue(3)); the
         # corresponding assistant job is absent here, so JobValue(3) is zero.
@@ -838,20 +890,31 @@ def _unity_finisher_popularity_gain(state, girl, rng):
     return girl["popularity"] - old_popularity
 
 
+def _equipped_costume_name_level(state):
+    costume = state.get("currently_used_costume") or {}
+    if isinstance(costume, dict):
+        return costume.get("name"), int(costume.get("currentLevel", -1))
+    return costume, int(state.get("currently_used_costume_level", -1))
+
+
+def _unity_costume_effect(state, effect_catalog, default=None):
+    name, level = _equipped_costume_name_level(state)
+    effects = effect_catalog.get(name, ())
+    if 0 <= level < len(effects):
+        return effects[level]
+    return default
+
+
 def _unity_reputation_gain(state, girl, client, work):
-    """EarnReputation formula, including the selected rep costume if modelled."""
+    """EarnReputation formula, including the runtime costume multiplier arrays."""
     act_multiplier = 1.0 + _unity_investment_total_value(
         state, UNITY_REPUTATION_ACT_INVESTMENT_TYPE[work["id"]])
     multiplier = UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO * act_multiplier
     multiplier *= 1.0 + _unity_investment_total_value(
         state, UNITY_REPUTATION_INVESTMENT_TYPE)
-    costume = state.get("currently_used_costume") or {}
-    costume_name = costume.get("name") if isinstance(costume, dict) else costume
-    costume_level = (int(costume.get("currentLevel", -1)) if isinstance(costume, dict)
-                     else int(state.get("currently_used_costume_level", -1)))
-    costume_effects = UNITY_REPUTATION_COSTUME_MULTIPLIERS.get(costume_name, ())
-    if 0 <= costume_level < len(costume_effects):
-        multiplier *= costume_effects[costume_level]
+    costume_multiplier = _unity_costume_effect(
+        state, UNITY_REPUTATION_COSTUME_MULTIPLIERS, 1.0)
+    multiplier *= costume_multiplier
     power = int(girl.get("power", 0))
     if power == 12:
         multiplier *= 1.5
@@ -960,7 +1023,7 @@ def _spawn_night_client(state, rng):
         "waited": 0.0,
         "attention": False,
         "girl_id": None,
-        "session_left": UNITY_BOOTH_SECONDS,
+        "session_left": _unity_session_duration(state),
         "earn_tick": 0.0,
         "help_request_in": None,
         "help_remaining": 0.0,
@@ -1181,13 +1244,9 @@ def tick_night(state, seconds=0.25, rng=None):
                 client["earnings"] += pay
                 night["gross"] += pay
                 night["earnings_by_girl"][girl["id"]] = night["earnings_by_girl"].get(girl["id"], 0) + pay
-                if _unity_skill_gain(girl, work, rng):
+                if _unity_skill_gain(girl, work, rng, state=state):
                     _unity_happiness_gain(state, girl, client, work)
-                maid_level = int(state.get("upgrades", {}).get("maid", 0))
-                energy_loss = UNITY_ENERGY_LOSS_PER_EARN_TICK * (
-                    1.0 - UNITY_MAID_ENERGY_LOSS_REDUCTION * maid_level)
-                if int(girl.get("power", 0)) == 9:
-                    energy_loss *= 0.5
+                energy_loss = _unity_energy_loss(state, girl)
                 girl["energy"] = max(0.0, girl["energy"] - energy_loss)
                 openness_gain = _unity_openness_gain(state, girl, work)
                 girl["openness"] = min(100.0, girl["openness"] + openness_gain)

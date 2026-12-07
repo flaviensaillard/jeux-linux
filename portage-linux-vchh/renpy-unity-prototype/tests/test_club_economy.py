@@ -40,6 +40,9 @@ from club_economy import (
     _unity_client_type,
     _unity_client_happiness_max,
     _unity_earnings_tick,
+    _unity_energy_loss,
+    _unity_openness_gain,
+    _unity_session_duration,
     _unity_favorite_sex_act,
     _unity_good_finisher_money_gain,
     _unity_finisher_popularity_gain,
@@ -102,6 +105,50 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertTrue(equip_costume(self.state, "Earnings increase"))
         self.assertEqual(self.state["currently_used_costume"], "Earnings increase")
         self.assertEqual(self.state["currently_used_costume_level"], 0)
+
+    def test_equipped_costumes_modify_verified_earnings_and_help_amounts(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"client_type": 4, "client_group": 0, "happiness": 80.0}
+        rng = random.Random(19)
+        baseline_pay = _unity_earnings_tick(self.state, girl, client.copy(), work, rng)
+        self.state["currently_used_costume"] = "Earnings increase"
+        self.state["currently_used_costume_level"] = 0
+        enhanced_pay = _unity_earnings_tick(self.state, girl, client.copy(), work, random.Random(19))
+        self.assertEqual(enhanced_pay, round(baseline_pay * 1.15))
+        self.state["currently_used_costume"] = "Helps increase"
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 30.0)
+        self.state["currently_used_costume"] = "All increase"
+        self.state["currently_used_costume_level"] = 2
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 50.0)
+
+    def test_equipped_costumes_modify_energy_skill_openness_and_booth_timer(self):
+        girl = self.state["staff"][0]
+        girl["power"] = 0
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        self.assertAlmostEqual(_unity_energy_loss(self.state, girl), 1.0)
+        self.assertAlmostEqual(_unity_session_duration(self.state), UNITY_BOOTH_SECONDS)
+
+        class FixedRoll:
+            @staticmethod
+            def randrange(start, stop):
+                return 85
+
+        self.assertFalse(_unity_skill_gain(girl, work, FixedRoll(), state=self.state))
+        base_openness = _unity_openness_gain(self.state, girl, work)
+        self.state["currently_used_costume"] = "Energy lost decrease"
+        self.state["currently_used_costume_level"] = 0
+        self.assertAlmostEqual(_unity_energy_loss(self.state, girl), 0.8)
+        self.state["currently_used_costume"] = "Skill gain increase"
+        self.state["currently_used_costume_level"] = 0
+        self.assertTrue(_unity_skill_gain(girl, work, FixedRoll(), state=self.state))
+        self.assertAlmostEqual(_unity_openness_gain(self.state, girl, work) - base_openness, 0.02)
+        self.state["currently_used_costume"] = "Interaction duration decrease"
+        self.state["currently_used_costume_level"] = 1
+        self.assertAlmostEqual(_unity_session_duration(self.state), UNITY_BOOTH_SECONDS * 0.66)
+        self.state["currently_used_costume"] = "All increase"
+        self.state["currently_used_costume_level"] = 0
+        self.assertAlmostEqual(_unity_session_duration(self.state), UNITY_BOOTH_SECONDS * 1.125)
 
     def test_capacity_limits_work_assignments(self):
         self.assertEqual(capacity(self.state), 2)
