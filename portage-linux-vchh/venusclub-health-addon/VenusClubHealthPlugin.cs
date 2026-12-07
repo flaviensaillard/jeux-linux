@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.15")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.16")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -18,6 +18,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private const string SaveFileName = "VenusClubHealth.sav";
     private static VenusClubHealthPlugin _instance;
     private static bool _loggedElsaPortraitUrlFix;
+    private static object _panelBackdropTexture;
     private static readonly Dictionary<string, object> LocalPortraitSprites = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> LoggedLocalPortraits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -165,6 +166,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             if (!_windowOpen && !pregnancyDecision) return;
             float x = Math.Max(12, (sw - 900) / 2f);
             float y = Math.Max(12, (sh - 650) / 2f);
+            DrawPanelBackdrop(x, y, 900, 650);
             Box(x, y, 900, 650, _cheatMenuOpen ? "VENUS'S CLUB  ·  MENU DE TRICHE" : "VENUS'S CLUB  ·  INFIRMERIE & FAMILLES");
             if (Button(x + 716, y + 5, 164, 28, "FERMER · SANTÉ")) _windowOpen = false;
             if (Button(x + 22, y + 38, 180, 28, "SANTÉ & FAMILLES")) _cheatMenuOpen = false;
@@ -1541,8 +1543,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
     }
 
-    private static object PlanningPortraitSprite(object girl)
+    private static object PlanningPortraitSprite(object girl, out string sourcePath)
     {
+        sourcePath = "";
         if (girl == null) return null;
         string folderName = Convert.ToString(GetMember(girl, "folderName"), CultureInfo.InvariantCulture);
         string girlName = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
@@ -1565,12 +1568,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 if (portraitPath == null) continue;
                 object localSprite = CreateLocalSprite(portraitPath);
                 if (localSprite == null) continue;
+                sourcePath = portraitPath;
                 string logKey = "planning-source:" + (String.IsNullOrEmpty(girlName) ? packFolder : girlName) + ":" + portraitPath;
                 if (_instance != null && LoggedLocalPortraits.Add(logKey))
                     _instance.Logger.LogInfo("Source vignette fille « " + girlName + " » : " + portraitPath);
                 return localSprite;
             }
         }
+        sourcePath = "GirlClass sprite fallback (folder=" + folderName + ")";
         return GetMember(girl, "closeupPortrait") ?? GetMember(girl, "portrait");
     }
 
@@ -1587,17 +1592,28 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 object content = GetMember(__instance, listName);
                 Array handlers = GetComponentsInChildren(content, handlerType);
                 if (handlers == null) continue;
+                int slot = 0;
                 foreach (object handler in handlers)
                 {
                     object gameObject = GetMember(handler, "gameObject");
                     object girlComponent = GetComponent(gameObject, girlComponentType);
                     object girl = GetMember(girlComponent, "girl");
-                    object sprite = PlanningPortraitSprite(girl);
-                    object image = GetMember(handler, "girlImage");
-                    if (!SetImageSprite(image, sprite)) continue;
                     string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
-                    if (_instance != null && !String.IsNullOrEmpty(name) && LoggedLocalPortraits.Add("planning:" + listName + ":" + name))
-                        _instance.Logger.LogInfo("Vignette " + listName + " associée à la fille « " + name + " ».");
+                    string folderName = Convert.ToString(GetMember(girl, "folderName"), CultureInfo.InvariantCulture);
+                    string sourcePath;
+                    object sprite = PlanningPortraitSprite(girl, out sourcePath);
+                    object image = GetMember(handler, "girlImage");
+                    bool assigned = SetImageSprite(image, sprite);
+                    string cardName = Convert.ToString(GetMember(gameObject, "name"), CultureInfo.InvariantCulture);
+                    string logKey = "planning-map:" + listName + ":" + slot + ":" + name + ":" + folderName + ":" + sourcePath;
+                    if (_instance != null && LoggedLocalPortraits.Add(logKey))
+                        _instance.Logger.LogInfo("VIGNETTE_MAP list=" + listName + " slot=" + slot +
+                            " card=" + cardName + " girl=" + name + " folder=" + folderName +
+                            " source=" + sourcePath + " assigned=" + assigned + ".");
+                    if (!assigned && _instance != null)
+                        _instance.Logger.LogWarning("Vignette non appliquée : liste=" + listName + ", slot=" + slot +
+                            ", fille=" + name + ", sprite=" + (sprite != null) + ", image=" + (image != null) + ".");
+                    slot++;
                 }
             }
         }
@@ -1614,11 +1630,12 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         {
             object girl = GetMember(__instance, "currentPlanningGirl");
             object image = GetMember(__instance, "girlImage");
-            object sprite = PlanningPortraitSprite(girl);
+            string sourcePath;
+            object sprite = PlanningPortraitSprite(girl, out sourcePath);
             SetImageSprite(image, sprite);
             if (DateTime.UtcNow >= _nextPlanningCardRefreshUtc)
             {
-                _nextPlanningCardRefreshUtc = DateTime.UtcNow.AddSeconds(2);
+                _nextPlanningCardRefreshUtc = DateTime.UtcNow.AddSeconds(0.5);
                 AfterPlanningListsFilled(__instance);
             }
         }
@@ -2233,6 +2250,37 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         catch { return false; }
     }
 
+    private void DrawPanelBackdrop(float x, float y, float width, float height)
+    {
+        try
+        {
+            if (_panelBackdropTexture == null)
+            {
+                Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
+                Type colorType = FindType("UnityEngine.Color, UnityEngine.CoreModule");
+                if (textureType == null || colorType == null) return;
+                object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
+                MethodInfo setPixel = textureType.GetMethod("SetPixel", new[] { typeof(int), typeof(int), colorType });
+                MethodInfo apply = textureType.GetMethod("Apply", Type.EmptyTypes);
+                if (setPixel == null || apply == null) return;
+                object color = Activator.CreateInstance(colorType, new object[] { 0.025f, 0.012f, 0.035f, 1f });
+                for (int px = 0; px < 2; px++)
+                    for (int py = 0; py < 2; py++)
+                        setPixel.Invoke(texture, new[] { (object)px, py, color });
+                apply.Invoke(texture, null);
+                _panelBackdropTexture = texture;
+            }
+            SetGuiPropertyColor("color", 1f, 1f, 1f, 1f);
+            DrawUnityTexture(_panelBackdropTexture, x, y, width, height);
+            SetGuiPropertyColor("color", 1f, 1f, 1f, 1f);
+        }
+        catch (Exception e)
+        {
+            Logger.LogWarning("Fond opaque du panneau indisponible : " + e.GetType().Name);
+            SetGuiPropertyColor("color", 1f, 1f, 1f, 1f);
+        }
+    }
+
     private void DrawIcon(string name, float x, float y, float width, float height)
     {
         object texture;
@@ -2287,7 +2335,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             Type gui = FindType("UnityEngine.GUI, UnityEngine.IMGUIModule");
             Type rect = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
             MethodInfo method = gui == null || rect == null ? null : gui.GetMethod("Box", new[] { rect, typeof(string) });
-            SetGuiColor(0.18f, 0.07f, 0.20f, 0.96f);
+            SetGuiColor(0.18f, 0.07f, 0.20f, 1f);
             SetGuiTextColor(1f, 0.78f, 0.89f, 1f);
             if (method != null) method.Invoke(null, new[] { MakeRect(x, y, width, height), (object)text });
             SetGuiColor(1f, 1f, 1f, 1f);
