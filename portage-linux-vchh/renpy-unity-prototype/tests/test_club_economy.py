@@ -11,6 +11,9 @@ from club_economy import (
     costume_next_cost,
     buy_or_upgrade_costume,
     equip_costume,
+    can_toggle_standby,
+    toggle_standby,
+    _unity_self_train,
     cycle_booth_specialty,
     new_game_state,
     next_upgrade_cost,
@@ -105,6 +108,77 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertTrue(equip_costume(self.state, "Earnings increase"))
         self.assertEqual(self.state["currently_used_costume"], "Earnings increase")
         self.assertEqual(self.state["currently_used_costume_level"], 0)
+
+    def test_on_standby_self_training_uses_special_training_level_and_costume_il(self):
+        girl = self.state["staff"][0]
+
+        class FixedSelfTrainRoll:
+            @staticmethod
+            def uniform(low, high):
+                return 4.0
+
+            @staticmethod
+            def randrange(low, high):
+                self.assertEqual((low, high), (1, 7))
+                return 2
+
+        self.assertIsNone(_unity_self_train(self.state, girl, FixedSelfTrainRoll()))
+        self.assertTrue(toggle_standby(self.state, girl["id"]))
+        self.assertEqual(girl["morning_occupation"], 1)
+        self.assertEqual(self.state["upgrades"]["special_training"], 0)
+        self.state["currently_used_costume"] = "Event chance increase"
+        self.state["currently_used_costume_level"] = 0
+        # Special training level zero is below every valid SelfTrain skill index.
+        self.assertIsNone(_unity_self_train(self.state, girl, FixedSelfTrainRoll()))
+        self.state["upgrades"]["special_training"] = 2
+        posing_before = girl["skills"]["posing"]
+        self.assertEqual(_unity_self_train(self.state, girl, FixedSelfTrainRoll()), "posing")
+        self.assertEqual(girl["skills"]["posing"], posing_before + 2)
+        # Unity's All increase path multiplies this nonnegative value by 3/6/9,
+        # leaving the sentinel 7; EVENT_LEVEL tops out at 6, so it grants no SelfTrain stat.
+        self.state["currently_used_costume"] = "All increase"
+        self.state["currently_used_costume_level"] = 0
+        self.state["upgrades"]["special_training"] = 6
+        self.assertIsNone(_unity_self_train(self.state, girl, FixedSelfTrainRoll()))
+        self.assertTrue(toggle_standby(self.state, girl["id"]))
+        self.assertEqual(girl["morning_occupation"], 0)
+        self.assertIsNone(_unity_self_train(self.state, girl, FixedSelfTrainRoll()))
+
+    def test_standby_occupation_enforces_unity_eight_employee_limit(self):
+        original = self.state["staff"][0]
+        for index in range(8):
+            self.state["staff"].append({**original, "id": "standby_%d" % index,
+                                         "morning_occupation": 1})
+        self.assertFalse(can_toggle_standby(self.state, original["id"]))
+        self.assertFalse(toggle_standby(self.state, original["id"]))
+        self.assertIn("huit", self.state["last_message"])
+        self.state["staff"][1]["morning_occupation"] = 0
+        self.assertTrue(can_toggle_standby(self.state, original["id"]))
+        self.assertTrue(toggle_standby(self.state, original["id"]))
+
+    def test_end_night_applies_standby_training_and_reports_it(self):
+        girl = self.state["staff"][0]
+        girl["working"] = True
+        girl["morning_occupation"] = 1
+        girl["skills"]["posing"] = 50
+        self.state["upgrades"]["special_training"] = 2
+        self.state["currently_used_costume"] = "Event chance increase"
+        self.state["currently_used_costume_level"] = 0
+        self.assertTrue(start_night(self.state, random.Random(4)))
+
+        class FixedSelfTrainRoll:
+            @staticmethod
+            def uniform(low, high):
+                return 4.0
+
+            @staticmethod
+            def randrange(low, high):
+                return 2
+
+        report = end_night(self.state, rng=FixedSelfTrainRoll())
+        self.assertEqual(girl["skills"]["posing"], 52)
+        self.assertEqual(report["morning_training"], [{
+            "girl_id": girl["id"], "name": girl["name"], "skill": "posing", "amount": 2}])
 
     def test_equipped_costumes_modify_verified_earnings_and_help_amounts(self):
         girl = self.state["staff"][0]

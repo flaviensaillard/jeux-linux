@@ -421,6 +421,8 @@ screen day_report_screen():
             add "images/unity-ui/icon_popularity.png" xsize 24 ysize 20 fit "contain"
             text "RÉPUTATION +[game_state['last_report']['reputation_gain']]" size 15 bold True color "#423347"
         text "CLIENTS SERVIS : [game_state['last_report']['served']] • SATISFAITS : [game_state['last_report']['satisfied']]" size 13 color "#423347" xalign 0.5
+        if game_state['last_report'].get('morning_training'):
+            text "ENTRAÎNEMENTS MATINAUX : [len(game_state['last_report']['morning_training'])] progrès" size 13 bold True color "#3b5a35" xalign 0.5
         null height 4
         for item in game_state["last_report"]["staff"]:
             text "[item['name']] • [item['clients']] clients servis • [item['gross']] $" size 13 color "#493946"
@@ -453,16 +455,24 @@ screen roster_screen():
                             ysize 105
                             background Frame("images/unity-ui/planning_panel.png", 28, 18)
                             hbox:
-                                spacing 18
+                                spacing 14
                                 add girl["portrait"] xsize 78 ysize 94 fit "contain"
                                 add "images/unity-ui/icon_popularity.png" xsize 28 ysize 24 fit "contain" yalign 0.5
                                 vbox:
-                                    xsize 875
+                                    xsize 715
                                     spacing 3
-                                    text "[girl['name']]  •  [girl['age']] ans  •  Popularité [girl['popularity']]  •  Ouverture [girl['openness']]" size 19 color "#ffffff" bold True
-                                    text "Énergie [girl['energy']]/[girl['max_energy']]  •  Coût journalier estimé [_girl_salary(girl)] $  •  XP travail [girl['work_xp']]" size 16 color "#d9cbe0"
-                                    text "Danse [girl['skills']['dancing']]   Pose [girl['skills']['posing']]   Préliminaires [girl['skills']['foreplay']]   Oral [girl['skills']['oral']]   Sexe [girl['skills']['sex']]" size 15 color "#f2d6ea"
-                                textbutton "LIBÉRER" style "prototype_button_silver" action Function(economy.dismiss, game_state, girl["id"])
+                                    text "[girl['name']]  •  [girl['age']] ans  •  Popularité [girl['popularity']]  •  Ouverture [girl['openness']]" size 18 color "#ffffff" bold True
+                                    text "Énergie [girl['energy']]/[girl['max_energy']]  •  Coût journalier estimé [_girl_salary(girl)] $  •  XP travail [girl['work_xp']]" size 15 color "#d9cbe0"
+                                    text "Danse [girl['skills']['dancing']]   Pose [girl['skills']['posing']]   Préliminaires [girl['skills']['foreplay']]   Oral [girl['skills']['oral']]   Sexe [girl['skills']['sex']]" size 14 color "#f2d6ea"
+                                    if girl.get("morning_occupation", 0) == 1:
+                                        text "ACTIVITÉ MATINALE : EN ATTENTE" size 14 bold True color "#ffe7a6"
+                                    else:
+                                        text "ACTIVITÉ MATINALE : AU REPOS" size 14 bold True color "#d9cbe0"
+                                vbox:
+                                    spacing 4
+                                    yalign 0.5
+                                    textbutton ("AU REPOS" if girl.get("morning_occupation", 0) == 1 else "EN ATTENTE") style "prototype_button_compact" action Function(economy.toggle_standby, game_state, girl["id"]) sensitive economy.can_toggle_standby(game_state, girl["id"])
+                                    textbutton "LIBÉRER" style "prototype_button_silver" action Function(economy.dismiss, game_state, girl["id"])
             textbutton "RETOUR" style "prototype_button_pink" action Return() xalign 0.5
 
 screen recruitment_screen():

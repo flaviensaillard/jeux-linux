@@ -3,9 +3,9 @@
 Rules are reconstructed from Assembly-CSharp.dll and Unity TextAssets. Core booth
 payout and policy modifiers are reconstructed from IL. Wardrobe prices, purchase,
 upgrade, equipping, and runtime effects for earnings, energy, help, reputation,
-work skills, openness, and booth duration are modeled; event-costume bonuses and
-crime/investor systems remain incomplete. Unsourced daily salary constants remain
-approximate.
+work skills, openness, booth duration, and On Standby self-training are modeled.
+The broader random-event system and crime/investor services remain incomplete;
+unsourced daily salary constants remain approximate.
 """
 from __future__ import annotations
 
@@ -159,6 +159,7 @@ def _girl(gid, name, age, portrait, stats, openness, popularity, hire_cost=300,
         "working": False,
         "work": "dance",
         "work_xp": 0,
+        "morning_occupation": 0,
         "hire_cost": hire_cost,
     }
 
@@ -440,6 +441,27 @@ def cycle_work(state, girl_id):
     return True
 
 
+def can_toggle_standby(state, girl_id):
+    girl = next((g for g in state["staff"] if g["id"] == girl_id), None)
+    if girl is None or int(girl.get("morning_occupation", 0)) == 1:
+        return girl is not None
+    return sum(int(g.get("morning_occupation", 0)) == 1 for g in state["staff"]) < UNITY_MAX_MORNING_STANDBY
+
+
+def toggle_standby(state, girl_id):
+    """Switch the Unity morning occupation between Resting (0) and Standby (1)."""
+    girl = next((g for g in state["staff"] if g["id"] == girl_id), None)
+    if girl is None:
+        return False
+    if int(girl.get("morning_occupation", 0)) != 1 and not can_toggle_standby(state, girl_id):
+        state["last_message"] = "Le maximum Unity de huit employées en attente est atteint."
+        return False
+    girl["morning_occupation"] = 0 if int(girl.get("morning_occupation", 0)) == 1 else 1
+    label = "en attente" if girl["morning_occupation"] == 1 else "au repos"
+    state["last_message"] = "%s est maintenant %s le matin." % (girl["name"], label)
+    return True
+
+
 def train(state, girl_id, skill):
     lounge_level = int(state["upgrades"].get("lounge", 0))
     if lounge_level < 1:
@@ -638,6 +660,15 @@ UNITY_INTERACTION_DURATION_COSTUME_MULTIPLIERS = {
     "Interaction duration decrease": (0.8, 0.66, 0.57),
     "All increase": (1.125, 1.25, 1.375),
 }
+# SelfTrain applies different formulas: the event costume uses (value - 5),
+# while All increase multiplies by its naked effect array as-is.
+UNITY_EVENT_SELF_TRAIN_EFFECTS = {
+    "Event chance increase": (2.0, 3.0, 4.0),
+    "All increase": (3.0, 6.0, 9.0),
+}
+UNITY_SELF_TRAIN_SKILLS = ("dancing", "posing", "foreplay", "oral", "sex", "group")
+UNITY_EDUCATION_VALUE = 2
+UNITY_MAX_MORNING_STANDBY = 8
 UNITY_FINISHER_POPULARITY_GAIN = 1.0
 UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
 UNITY_FINISHER_HAPPINESS_BOOST = 100.0
@@ -903,6 +934,50 @@ def _unity_costume_effect(state, effect_catalog, default=None):
     if 0 <= level < len(effects):
         return effects[level]
     return default
+
+
+def _unity_self_train(state, girl, rng=None):
+    """Reproduce GirlClass.SelfTrain for an employee with On Standby occupation."""
+    if int(girl.get("morning_occupation", 0)) != 1:
+        return None
+    rng = rng or random
+    job_value_3 = float(state.get("job_values", {}).get("3", 0.0))
+    value = rng.uniform(0.0, 8.0) + 0.75 * job_value_3
+    if int(girl.get("power", 0)) == 27:
+        value += 1.5
+    name, level = _equipped_costume_name_level(state)
+    costume_effects = UNITY_EVENT_SELF_TRAIN_EFFECTS.get(name, ())
+    if 0 <= level < len(costume_effects):
+        if name == "Event chance increase":
+            value *= costume_effects[level] - 5.0
+        else:  # All increase uses NAKED_EVENT_CHANCE_INCREASE_COSTUME_EFFECT directly.
+            value *= costume_effects[level]
+
+    # Unity keeps the sentinel 7 for a nonnegative value; a negative value
+    # rolls a training stat from 1..6, then EVENT_LEVEL gates the result.
+    selected = 7 if value >= 0.0 else rng.randrange(1, 7)
+    event_level = int(state.get("upgrades", {}).get("special_training", 0))
+    if selected > event_level:
+        return None
+    skill = UNITY_SELF_TRAIN_SKILLS[selected - 1]
+    girl.setdefault("skills", {})[skill] = min(
+        100, int(girl["skills"].get(skill, 0)) + UNITY_EDUCATION_VALUE)
+    if skill == "group" and int(girl.get("power", 0)) == 27:
+        girl["click_bait"] = 3
+        girl["energy"] = min(float(girl.get("max_energy", 100)),
+                             float(girl.get("energy", 0)) + 1000.0) + 5.0
+    return skill
+
+
+def _unity_daily_standby_training(state, rng=None):
+    rng = rng or random
+    results = []
+    for girl in state["staff"]:
+        skill = _unity_self_train(state, girl, rng)
+        if skill is not None:
+            results.append({"girl_id": girl["id"], "name": girl["name"], "skill": skill,
+                            "amount": UNITY_EDUCATION_VALUE})
+    return results
 
 
 def _unity_reputation_gain(state, girl, client, work):
@@ -1270,7 +1345,7 @@ def tick_night(state, seconds=0.25, rng=None):
     return night["running"]
 
 
-def end_night(state, early=False):
+def end_night(state, early=False, rng=None):
     night = state.get("night")
     if not night or night.get("finalized"):
         return None
@@ -1298,6 +1373,7 @@ def end_night(state, early=False):
     state["reputation"] = min(UNITY_REPUTATION_MAX,
                                float(state["reputation"]) + rep_gain)
     state["total_clients"] += night["served"]
+    morning_training = _unity_daily_standby_training(state, rng or random)
     state["day"] += 1
     state["lessons_used"] = 0
     report = {
@@ -1308,6 +1384,7 @@ def end_night(state, early=False):
         "payroll": payroll,
         "net": net,
         "reputation_gain": rep_gain,
+        "morning_training": morning_training,
         "staff": [
             {"id": girl["id"], "name": girl["name"],
              "clients": night["clients_by_girl"].get(girl["id"], 0),

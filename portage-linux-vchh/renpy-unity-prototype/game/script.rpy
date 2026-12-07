@@ -89,7 +89,7 @@ label hub_loop:
             $ night_started = economy.start_night(game_state, renpy.random)
             if night_started:
                 call screen service_screen
-                $ economy.end_night(game_state, early=(_return == "early"))
+                $ economy.end_night(game_state, early=(_return == "early"), rng=renpy.random)
                 call screen day_report_screen
     elif _return == "team":
         call screen roster_screen
