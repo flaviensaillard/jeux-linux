@@ -283,10 +283,10 @@ def buy_upgrade(state, upgrade_id):
             girl["max_energy"] = 100 + 5 * state["upgrades"]["kitchen"]
     elif upgrade_id == "level_up":
         level = state["upgrades"]["level_up"]
-        # BuildImprovementsModifiers increments CLUB_LEVEL until the top two
-        # unlock tiers, where Unity sets it to 7.
+        # Unity invokes BuildImprovementsModifiers once per purchased level.
+        # Each invocation increments CLUB_LEVEL; tiers 4+ instead set it to 7.
         state["club_level"] = 7 if level >= UPGRADE_BY_ID["level_up"]["max"] - 1 \
-            else int(state.get("club_level", 0)) + 1
+            else int(state.get("club_level", 0)) + level
     state["last_message"] = "%s passe au niveau %d." % (
         UPGRADE_BY_ID[upgrade_id]["name"], state["upgrades"][upgrade_id])
     return True
@@ -576,6 +576,12 @@ UNITY_REPUTATION_ACT_INVESTMENT_TYPE = {
     "dance": 0, "pose": 1, "foreplay": 0,
     "oral": 3, "sex": 4, "group": 5,
 }
+# Exact float arrays used by Investments/GlobalNumericVariables. The All
+# Increase values differ from the costume TextAsset's prose (which says +20/40/60%).
+UNITY_REPUTATION_COSTUME_MULTIPLIERS = {
+    "Reputation increase": (1.5, 2.0, 2.5),
+    "All increase": (1.1, 1.2, 1.3),
+}
 UNITY_FINISHER_POPULARITY_GAIN = 1.0
 UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
 UNITY_FINISHER_HAPPINESS_BOOST = 100.0
@@ -804,12 +810,18 @@ def _unity_finisher_popularity_gain(state, girl, rng):
 
 
 def _unity_reputation_gain(state, girl, client, work):
-    """EarnReputation formula from BoothGameClientEnd.Update (without costumes)."""
+    """EarnReputation formula, including the selected rep costume if modelled."""
     act_multiplier = 1.0 + _unity_investment_total_value(
         state, UNITY_REPUTATION_ACT_INVESTMENT_TYPE[work["id"]])
     multiplier = UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO * act_multiplier
     multiplier *= 1.0 + _unity_investment_total_value(
         state, UNITY_REPUTATION_INVESTMENT_TYPE)
+    costume = state.get("currently_used_costume") or {}
+    costume_name = costume.get("name") if isinstance(costume, dict) else costume
+    costume_level = int(costume.get("currentLevel", 0)) if isinstance(costume, dict) else 0
+    costume_effects = UNITY_REPUTATION_COSTUME_MULTIPLIERS.get(costume_name, ())
+    if 0 <= costume_level < len(costume_effects):
+        multiplier *= costume_effects[costume_level]
     power = int(girl.get("power", 0))
     if power == 12:
         multiplier *= 1.5

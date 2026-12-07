@@ -87,8 +87,8 @@ class ClubEconomyTests(unittest.TestCase):
             "money": 3000, "influence": 0, "connections": 0})
         self.state.update({"money": 100000, "influence": 100, "connections": 10})
         expected_steps = (
-            ({"money": 3000, "influence": 0, "connections": 0}, 2),
-            ({"money": 10000, "influence": 10, "connections": 0}, 3),
+            ({"money": 3000, "influence": 0, "connections": 0}, 3),
+            ({"money": 10000, "influence": 10, "connections": 0}, 6),
             ({"money": 15000, "influence": 40, "connections": 0}, 7),
             ({"money": 20000, "influence": 40, "connections": 10}, 7),
         )
@@ -262,6 +262,22 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected * 1.5)
         girl["power"] = 25
         self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected * 2.0)
+
+    def test_unity_reputation_uses_exact_selected_costume_multiplier_arrays(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"happiness": 100.0}
+        baseline = _unity_reputation_gain(self.state, girl, client, work)
+        self.state["currently_used_costume"] = {
+            "name": "Reputation increase", "currentLevel": 0}
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), baseline * 1.5)
+        self.state["currently_used_costume"]["currentLevel"] = 2
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), baseline * 2.5)
+        self.state["currently_used_costume"] = {
+            "name": "All increase", "currentLevel": 2}
+        # IL float array is 1.1/1.2/1.3, while the TextAsset description claims
+        # 1.2/1.4/1.6; use the runtime array until that contradiction is resolved.
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), baseline * 1.3)
 
     def test_unity_reputation_foreplay_uses_il_selector_zero_not_money_selector_two(self):
         girl = self.state["staff"][0]
