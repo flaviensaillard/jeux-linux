@@ -1,11 +1,14 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using BepInEx;
 
 [BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.18")]
@@ -20,6 +23,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static bool _loggedElsaPortraitUrlFix;
     private static object _panelBackdropTexture;
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentQueue<VideoRetryResult> CompletedVideoRetries = new ConcurrentQueue<VideoRetryResult>();
+    private static readonly HashSet<string> ActiveVideoConversions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private static readonly object VideoConversionLock = new object();
     private static readonly Random Rng = new Random();
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
@@ -95,6 +101,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         public string Kind = "";
     }
 
+    private sealed class VideoRetryResult
+    {
+        public object Player;
+        public string SourcePath;
+        public string TargetPath;
+        public string Error;
+    }
+
     private void Awake()
     {
         _instance = this;
@@ -109,6 +123,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 
     private void Update()
     {
+        ProcessCompletedVideoRetries();
         SyncGirls();
         ProcessGameDay();
         if (HasPendingPregnancyDecision() && !_nativeDialogQueued)
@@ -1228,16 +1243,20 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 : raw;
             if (String.IsNullOrEmpty(path) || path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) < 0) return;
             path = ResolvePathCaseInsensitive(path.Replace('\\', '/')) ?? path.Replace('\\', '/');
-            // The converter writes an H.264/AAC MP4 beside each source as
-            // "<original filename>.vchh.mp4". Prefer it for every source format,
-            // including MP4 files whose original codec is unsupported by Unity.
-            string compatibleCopy = ResolvePathCaseInsensitive(path + ".vchh.mp4");
-            if (!String.IsNullOrEmpty(compatibleCopy) && File.Exists(compatibleCopy))
-                path = compatibleCopy;
-            else if (!String.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase))
+            string extension = Path.GetExtension(path);
+            // Send WebM to Unity first. If its decoder rejects the codec, the
+            // playback-error hook creates and retries an H.264/AAC sidecar.
+            // Other formats can immediately use an already-created compatible copy.
+            if (!String.Equals(extension, ".webm", StringComparison.OrdinalIgnoreCase))
             {
-                string mp4Sibling = ResolvePathCaseInsensitive(Path.ChangeExtension(path, ".mp4"));
-                if (!String.IsNullOrEmpty(mp4Sibling) && File.Exists(mp4Sibling)) path = mp4Sibling;
+                string compatibleCopy = ResolvePathCaseInsensitive(path + ".vchh.mp4");
+                if (!String.IsNullOrEmpty(compatibleCopy) && File.Exists(compatibleCopy))
+                    path = compatibleCopy;
+                else if (!String.Equals(extension, ".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    string mp4Sibling = ResolvePathCaseInsensitive(Path.ChangeExtension(path, ".mp4"));
+                    if (!String.IsNullOrEmpty(mp4Sibling) && File.Exists(mp4Sibling)) path = mp4Sibling;
+                }
             }
             if (!File.Exists(path))
             {
@@ -1261,8 +1280,142 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     {
         if (_instance == null) return;
         string url = Convert.ToString(GetMember(__0, "url"), CultureInfo.InvariantCulture);
+        string path = url != null && url.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+            ? LocalPathFromFileUrl(url)
+            : url;
+        if (!String.IsNullOrEmpty(path) &&
+            path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) >= 0 &&
+            !path.EndsWith(".vchh.mp4", StringComparison.OrdinalIgnoreCase))
+        {
+            path = Path.GetFullPath(path);
+            bool started;
+            lock (VideoConversionLock) started = ActiveVideoConversions.Add(path);
+            if (!started) return;
+
+            string target = path + ".vchh.mp4";
+            if (File.Exists(target) && new FileInfo(target).Length > 0)
+            {
+                QueueVideoRetry(__0, path, target, "");
+                return;
+            }
+
+            try
+            {
+                string source = path;
+                object player = __0;
+                Thread worker = new Thread(delegate()
+                {
+                    string error;
+                    string output = ConvertVideoInBackground(source, out error);
+                    CompletedVideoRetries.Enqueue(new VideoRetryResult
+                    {
+                        Player = player,
+                        SourcePath = source,
+                        TargetPath = output,
+                        Error = error
+                    });
+                });
+                worker.IsBackground = true;
+                worker.Name = "VenusClub video transcode";
+                worker.Start();
+                _instance.Logger.LogInfo("Le lecteur Unity a refusé cette vidéo; conversion H.264/AAC en arrière-plan, puis reprise automatique : " + path);
+                return;
+            }
+            catch (Exception e)
+            {
+                lock (VideoConversionLock) ActiveVideoConversions.Remove(path);
+                _instance.Logger.LogWarning("Démarrage du repli FFmpeg impossible : " + e.GetType().Name + ": " + e.Message);
+            }
+        }
         _instance.Logger.LogWarning("Échec du décodeur vidéo Unity : " + (String.IsNullOrEmpty(url) ? "URL inconnue" : url) +
             " — " + (__1 ?? "erreur sans détail"));
+    }
+
+    private static string ConvertVideoInBackground(string sourcePath, out string error)
+    {
+        error = "";
+        string target = sourcePath + ".vchh.mp4";
+        string temp = target + ".tmp." + Guid.NewGuid().ToString("N");
+        string arguments = "-nostdin -hide_banner -loglevel error -y -i " + QuoteProcessArgument(sourcePath) +
+            " -map 0:v:0 -map 0:a:0? -sn -dn -vf " + QuoteProcessArgument("scale=trunc(iw/2)*2:trunc(ih/2)*2") +
+            " -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4 " +
+            QuoteProcessArgument(temp);
+        try
+        {
+            ProcessStartInfo start = new ProcessStartInfo("ffmpeg", arguments);
+            start.UseShellExecute = false;
+            start.CreateNoWindow = true;
+            start.RedirectStandardError = true;
+            using (Process process = Process.Start(start))
+            {
+                if (process == null) { error = "Process.Start n'a pas retourné de processus."; return null; }
+                error = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                if (process.ExitCode != 0 || !File.Exists(temp) || new FileInfo(temp).Length == 0) return null;
+                if (File.Exists(target)) File.Delete(target);
+                File.Move(temp, target);
+                return target;
+            }
+        }
+        catch (Exception e)
+        {
+            error = e.GetType().Name + ": " + e.Message;
+            return null;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+    }
+
+    private void ProcessCompletedVideoRetries()
+    {
+        VideoRetryResult result;
+        while (CompletedVideoRetries.TryDequeue(out result))
+        {
+            lock (VideoConversionLock) ActiveVideoConversions.Remove(result.SourcePath);
+            if (String.IsNullOrEmpty(result.TargetPath))
+            {
+                Logger.LogWarning("Repli FFmpeg impossible pour « " + Path.GetFileName(result.SourcePath) + " » : " +
+                    (String.IsNullOrWhiteSpace(result.Error) ? "format illisible par FFmpeg" : result.Error.Trim()));
+                continue;
+            }
+            try
+            {
+                string currentUrl = Convert.ToString(GetMember(result.Player, "url"), CultureInfo.InvariantCulture);
+                string currentPath = currentUrl != null && currentUrl.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                    ? LocalPathFromFileUrl(currentUrl)
+                    : currentUrl;
+                if (!String.Equals(Path.GetFullPath(currentPath ?? ""), result.SourcePath, StringComparison.OrdinalIgnoreCase))
+                    continue; // The user selected another video while FFmpeg was working.
+                PropertyInfo urlProperty = result.Player == null ? null : result.Player.GetType().GetProperty("url", BindingFlags.Public | BindingFlags.Instance);
+                MethodInfo play = result.Player == null ? null : result.Player.GetType().GetMethod("Play", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+                if (urlProperty == null || !urlProperty.CanWrite || play == null) continue;
+                urlProperty.SetValue(result.Player, result.TargetPath, null);
+                play.Invoke(result.Player, null);
+                Logger.LogInfo("Lecture WebM/vidéo relancée depuis la copie temporaire compatible : " + result.TargetPath);
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("Relance après conversion vidéo impossible : " + e.GetType().Name + ": " + e.Message);
+            }
+        }
+    }
+
+    private static void QueueVideoRetry(object player, string sourcePath, string targetPath, string error)
+    {
+        CompletedVideoRetries.Enqueue(new VideoRetryResult
+        {
+            Player = player,
+            SourcePath = sourcePath,
+            TargetPath = targetPath,
+            Error = error
+        });
+    }
+
+    private static string QuoteProcessArgument(string value)
+    {
+        return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
     }
 
     private static void SortAndFilterGirlpackVideos(ref FileInfo[] __result, DirectoryInfo __instance)
@@ -1282,8 +1435,6 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         __result = __result
             .Where(f => f != null && supportedExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
             .Where(f => !f.Name.EndsWith(".vchh.mp4", StringComparison.OrdinalIgnoreCase))
-            .Where(f => String.Equals(f.Extension, ".mp4", StringComparison.OrdinalIgnoreCase) ||
-                String.IsNullOrEmpty(ResolvePathCaseInsensitive(Path.ChangeExtension(f.FullName, ".mp4"))))
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(f => f.Name, StringComparer.Ordinal)
             .ToArray();

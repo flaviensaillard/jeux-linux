@@ -10,15 +10,16 @@ interventions de l'extension sur les miniatures ont été retirées : le jeu rep
 son affectation native. L'installateur sauvegarde et désactive l'ancienne DLL
 expérimentale `VenusClubPlanningPortraits`, si elle est encore installée.
 
-Le plugin normalise les chemins Linux et accepte les extensions vidéo courantes
-pour la galerie. Comme les décodeurs Unity ne prennent pas en charge tous les
-conteneurs et codecs, le script `../convert-girlpack-webm-linux.sh` crée, à côté
-de chaque vidéo décodable par FFmpeg, une copie MP4 H.264/AAC compatible; les
-originaux restent intacts. Cela couvre WebM et les autres formats courants listés
-dans le script, mais un fichier corrompu ou un codec que FFmpeg ne sait pas lire
-ne peut pas être réparé automatiquement. Le lanceur Linux principal démarre
-l'extension. Dans le club, le bouton Santé & Familles ouvre le panneau de
-gestion. Le plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà
+Le plugin normalise les chemins Linux et conserve les fichiers WebM/formats
+vidéo courants dans la galerie. Il demande d'abord au lecteur Unity de lire le
+fichier original. Si Unity signale une erreur de décodage, le plugin lance FFmpeg
+en arrière-plan, crée une copie H.264/AAC à côté de la source puis relance la
+lecture automatiquement; l'original n'est jamais remplacé. FFmpeg doit être
+installé pour ce repli. En option, `../convert-girlpack-webm-linux.sh` peut
+préparer en avance les copies compatibles de tous les fichiers courants des
+girlpacks. Un fichier corrompu ou un codec que FFmpeg ne sait pas décoder ne peut
+pas être réparé automatiquement. Le lanceur Linux principal démarre l'extension.
+Dans le club, le bouton Santé & Familles ouvre le panneau de gestion. Le plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà
 chargées par le jeu et embarque quatre icônes maison (grossesse, pilule, cocktail
 lacté, collecte de lait). Certains clients affichent une demande spéciale de
 fille enceinte ou allaitante; le joueur choisit ensuite manuellement une fille
@@ -97,15 +98,18 @@ Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
 
-Pour créer des copies lisibles des vidéos WebM et d'autres formats courants,
-installe FFmpeg puis lance le convertisseur (les originaux ne sont pas remplacés) :
+Pour que le repli automatique fonctionne quand le décodeur Unity refuse un
+WebM ou un autre format, installe FFmpeg :
   sudo apt update
   sudo apt install ffmpeg
+Le jeu tente d'abord le fichier original; si le décodeur le refuse, le plugin
+convertit en arrière-plan et relance la lecture. Pour préparer à l'avance les
+copies MP4 H.264/AAC de tous les formats courants trouvés dans les girlpacks
+(optionnel; les originaux sont conservés) :
   ../convert-girlpack-webm-linux.sh /chemin/vers/VenusClub-Linux
-Le convertisseur produit des MP4 H.264/AAC avec le suffixe `.vchh.mp4`; le jeu
-les utilise en priorité. La compatibilité concerne les vidéos que la version
-installée de FFmpeg peut décoder; aucune extension ne peut garantir la lecture
-d'un fichier corrompu ou d'un codec absent de FFmpeg.
+Les copies portent le suffixe `.vchh.mp4`. La compatibilité concerne les vidéos
+que FFmpeg peut décoder; aucun lecteur ne peut réparer un fichier corrompu ou un
+codec absent de FFmpeg.
 
 Le SDK .NET 8 est requis uniquement pour une compilation locale. Sous Linux
 Mint, les scripts Bash et le lanceur Linux s'utilisent comme sur Ubuntu; entoure
