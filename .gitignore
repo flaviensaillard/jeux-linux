@@ -29,6 +29,17 @@ renpy_game/errors.txt
 *.rpyc
 *.rpymc
 
+# Runtime & caches du jeu autonome Venus's Club Ren'Py
+venus_club_renpy/renpy
+venus_club_renpy/lib
+venus_club_renpy/game/images
+venus_club_renpy/girlpacks
+venus_club_renpy/game/cache
+venus_club_renpy/game/saves
+venus_club_renpy/log.txt
+venus_club_renpy/traceback.txt
+venus_club_renpy/errors.txt
+
 # Venv Python local du script de portage Linux
 portage-linux-vchh/.venv_unitypy
 portage-linux-vchh/venusclub-health-addon/.build
