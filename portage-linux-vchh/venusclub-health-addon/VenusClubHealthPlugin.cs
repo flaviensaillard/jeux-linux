@@ -11,7 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.19")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.20")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1485,6 +1485,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         __result = __result
             .Where(f => f != null && supportedExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
             .Where(f => !f.Name.EndsWith(".vchh.mp4", StringComparison.OrdinalIgnoreCase))
+            .Where(f => !f.Name.EndsWith(".vchh-tmp.mp4", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(f => f.Name, StringComparer.Ordinal)
             .ToArray();
