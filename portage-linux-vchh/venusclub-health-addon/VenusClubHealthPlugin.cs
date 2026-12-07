@@ -11,7 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.18")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.19")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -21,9 +21,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private const string SaveFileName = "VenusClubHealth.sav";
     private static VenusClubHealthPlugin _instance;
     private static bool _loggedElsaPortraitUrlFix;
+    private static object _lastVideoPlayer;
     private static object _panelBackdropTexture;
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentQueue<VideoRetryResult> CompletedVideoRetries = new ConcurrentQueue<VideoRetryResult>();
+    private static readonly ConditionalWeakTable<object, VideoPlayerSelection> VideoSelections = new ConditionalWeakTable<object, VideoPlayerSelection>();
     private static readonly HashSet<string> ActiveVideoConversions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly object VideoConversionLock = new object();
     private static readonly Random Rng = new Random();
@@ -107,6 +109,11 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         public string SourcePath;
         public string TargetPath;
         public string Error;
+    }
+
+    private sealed class VideoPlayerSelection
+    {
+        public string Path;
     }
 
     private void Awake()
@@ -1232,7 +1239,7 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             _instance.Logger.LogInfo("Dossier média galerie : " + path + " (présent=" + Directory.Exists(path) + ").");
     }
 
-    private static void NormalizeLocalVideoUrl(ref string __0)
+    private static void NormalizeLocalVideoUrl(object __instance, ref string __0)
     {
         if (Path.DirectorySeparatorChar != '/' || String.IsNullOrWhiteSpace(__0)) return;
         try
@@ -1267,6 +1274,12 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             // Unity's VideoPlayer in this game expects the absolute filesystem
             // path on Linux; file:// URLs stopped playback in the 1.7.9 test.
             __0 = Path.GetFullPath(path);
+            if (__instance != null)
+            {
+                _lastVideoPlayer = __instance;
+                VideoPlayerSelection selection = VideoSelections.GetValue(__instance, delegate(object ignored) { return new VideoPlayerSelection(); });
+                selection.Path = __0;
+            }
             if (_instance != null && LoggedGalleryMediaPaths.Add("video:" + path))
                 _instance.Logger.LogInfo("Vidéo galerie locale : " + path);
         }
@@ -1276,6 +1289,32 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         }
     }
 
+    private static string ExtractVideoPathFromError(string message)
+    {
+        if (String.IsNullOrEmpty(message)) return null;
+        const string marker = "Can't play movie [";
+        int start = message.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (start < 0) return null;
+        start += marker.Length;
+        int end = message.LastIndexOf(']');
+        if (end <= start) return null;
+        return ResolvePathCaseInsensitive(message.Substring(start, end - start).Trim()) ?? message.Substring(start, end - start).Trim();
+    }
+
+    private static object FindVideoPlayerForPath(object candidate, string path)
+    {
+        string canonical = Path.GetFullPath(path ?? "");
+        VideoPlayerSelection selection;
+        if (candidate != null && VideoSelections.TryGetValue(candidate, out selection) &&
+            String.Equals(Path.GetFullPath(selection.Path ?? ""), canonical, StringComparison.OrdinalIgnoreCase))
+            return candidate;
+        object last = _lastVideoPlayer;
+        if (last != null && VideoSelections.TryGetValue(last, out selection) &&
+            String.Equals(Path.GetFullPath(selection.Path ?? ""), canonical, StringComparison.OrdinalIgnoreCase))
+            return last;
+        return candidate;
+    }
+
     private static void LogVideoPlaybackError(object __0, string __1)
     {
         if (_instance == null) return;
@@ -1283,11 +1322,14 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string path = url != null && url.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
             ? LocalPathFromFileUrl(url)
             : url;
+        if (String.IsNullOrEmpty(path)) path = ExtractVideoPathFromError(__1);
         if (!String.IsNullOrEmpty(path) &&
             path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) >= 0 &&
             !path.EndsWith(".vchh.mp4", StringComparison.OrdinalIgnoreCase))
         {
             path = Path.GetFullPath(path);
+            object player = FindVideoPlayerForPath(__0, path);
+            if (player == null) return;
             bool started;
             lock (VideoConversionLock) started = ActiveVideoConversions.Add(path);
             if (!started) return;
@@ -1295,14 +1337,13 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             string target = path + ".vchh.mp4";
             if (File.Exists(target) && new FileInfo(target).Length > 0)
             {
-                QueueVideoRetry(__0, path, target, "");
+                QueueVideoRetry(player, path, target, "");
                 return;
             }
 
             try
             {
                 string source = path;
-                object player = __0;
                 Thread worker = new Thread(delegate()
                 {
                     string error;
@@ -1318,7 +1359,9 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 worker.IsBackground = true;
                 worker.Name = "VenusClub video transcode";
                 worker.Start();
-                _instance.Logger.LogInfo("Le lecteur Unity a refusé cette vidéo; conversion H.264/AAC en arrière-plan, puis reprise automatique : " + path);
+                _instance.Logger.LogInfo("Le lecteur Unity a refusé cette vidéo; conversion H.264/AAC en arrière-plan, puis reprise automatique : " + path +
+                    " (source d'erreur=" + (String.IsNullOrEmpty(url) ? "message natif" : "URL VideoPlayer") +
+                    ", type=" + __0.GetType().FullName + ").");
                 return;
             }
             catch (Exception e)
@@ -1382,13 +1425,20 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             try
             {
-                string currentUrl = Convert.ToString(GetMember(result.Player, "url"), CultureInfo.InvariantCulture);
-                string currentPath = currentUrl != null && currentUrl.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
-                    ? LocalPathFromFileUrl(currentUrl)
-                    : currentUrl;
-                if (!String.Equals(Path.GetFullPath(currentPath ?? ""), result.SourcePath, StringComparison.OrdinalIgnoreCase))
+                if (result.Player == null) continue;
+                string selectedPath = null;
+                VideoPlayerSelection selection;
+                if (VideoSelections.TryGetValue(result.Player, out selection)) selectedPath = selection.Path;
+                if (String.IsNullOrEmpty(selectedPath))
+                {
+                    string currentUrl = Convert.ToString(GetMember(result.Player, "url"), CultureInfo.InvariantCulture);
+                    selectedPath = currentUrl != null && currentUrl.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                        ? LocalPathFromFileUrl(currentUrl)
+                        : currentUrl;
+                }
+                if (!String.Equals(Path.GetFullPath(selectedPath ?? ""), result.SourcePath, StringComparison.OrdinalIgnoreCase))
                     continue; // The user selected another video while FFmpeg was working.
-                PropertyInfo urlProperty = result.Player == null ? null : result.Player.GetType().GetProperty("url", BindingFlags.Public | BindingFlags.Instance);
+                PropertyInfo urlProperty = result.Player.GetType().GetProperty("url", BindingFlags.Public | BindingFlags.Instance);
                 MethodInfo play = result.Player == null ? null : result.Player.GetType().GetMethod("Play", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
                 if (urlProperty == null || !urlProperty.CanWrite || play == null) continue;
                 urlProperty.SetValue(result.Player, result.TargetPath, null);
