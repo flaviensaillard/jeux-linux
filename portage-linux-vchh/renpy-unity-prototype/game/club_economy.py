@@ -563,6 +563,12 @@ UNITY_STAT_GAIN_CHANCE_THRESHOLD = 90
 UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO = 0.006
 UNITY_REPUTATION_MAX = 100.0
 UNITY_REPUTATION_INVESTMENT_TYPE = 9
+# EarnReputation's IL switch differs from BaseMoneyAmount for foreplay: act 3
+# reads investment selector 0, not selector 2.
+UNITY_REPUTATION_ACT_INVESTMENT_TYPE = {
+    "dance": 0, "pose": 1, "foreplay": 0,
+    "oral": 3, "sex": 4, "group": 5,
+}
 UNITY_FINISHER_POPULARITY_GAIN = 1.0
 UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
 
@@ -771,7 +777,7 @@ def _unity_finisher_popularity_gain(state, girl, rng):
 def _unity_reputation_gain(state, girl, client, work):
     """EarnReputation formula from BoothGameClientEnd.Update (without costumes)."""
     act_multiplier = 1.0 + _unity_investment_total_value(
-        state, UNITY_EARNINGS_INVESTMENT_TYPE[work["id"]])
+        state, UNITY_REPUTATION_ACT_INVESTMENT_TYPE[work["id"]])
     multiplier = UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO * act_multiplier
     multiplier *= 1.0 + _unity_investment_total_value(
         state, UNITY_REPUTATION_INVESTMENT_TYPE)

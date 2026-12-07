@@ -221,6 +221,16 @@ class ClubEconomyTests(unittest.TestCase):
         girl["power"] = 25
         self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected * 2.0)
 
+    def test_unity_reputation_foreplay_uses_il_selector_zero_not_money_selector_two(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "foreplay")
+        client = {"happiness": 100.0}
+        self.state["investment_levels"].update({"1": 4, "3": 2})
+        # EarnReputation uses TotalValue(0) for favoriteSexAct 3, while
+        # BaseMoneyAmount uses TotalValue(2); TotalValue(0) aliases category 1.
+        expected = 100.0 * 0.006 * (1.0 + 4 * 0.025)
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected)
+
     def test_unity_earnings_tick_uses_client_type_and_girl_stats(self):
         girl = self.state["staff"][0]
         work = next(item for item in WORK_TYPES if item["id"] == "dance")
