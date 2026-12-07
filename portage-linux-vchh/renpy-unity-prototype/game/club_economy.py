@@ -525,7 +525,12 @@ UNITY_WRONG_HELP_HAPPINESS_LOSS = 20.0
 UNITY_EARN_TICK_SECONDS = 1.0
 UNITY_ENERGY_LOSS_PER_EARN_TICK = 1.0
 UNITY_MAID_ENERGY_LOSS_REDUCTION = 0.05
-UNITY_OPENNESS_GAIN_PER_EARN_TICK = 0.5
+UNITY_OPENNESS_GAIN_PER_EARN_TICK = 0.07
+UNITY_OPENNESS_GAIN_INVESTMENT_TYPE = 11
+UNITY_OPENNESS_CAP_BY_WORK = {
+    "dance": "foreplay", "pose": "oral",
+    "foreplay": "sex", "oral": "group",
+}
 UNITY_BASE_EARNINGS = {
     "dance": 12, "pose": 13, "foreplay": 14,
     "oral": 15, "sex": 16, "group": 17,
@@ -661,6 +666,17 @@ def _unity_help_happiness_amount(state, help_type):
     extra_levels = max(0, min(level - 1, max_level - 2))
     return UNITY_HELP_HAPPINESS_BOOST + (
         UNITY_HELP_IMPROVEMENT_HAPPINESS_BOOST * extra_levels)
+
+
+def _unity_openness_gain(state, girl, work):
+    cap_work = UNITY_OPENNESS_CAP_BY_WORK.get(work["id"])
+    if cap_work and float(girl.get("openness", 0)) >= UNITY_MIN_OPENNESS_BY_WORK[cap_work]:
+        return 0.0
+    gain = UNITY_OPENNESS_GAIN_PER_EARN_TICK + _unity_investment_total_value(
+        state, UNITY_OPENNESS_GAIN_INVESTMENT_TYPE)
+    if int(girl.get("power", 0)) == 18:
+        gain *= 2.0
+    return max(0.0, gain)
 
 
 def _unity_earnings_tick(state, girl, client, work, rng):
@@ -980,7 +996,8 @@ def tick_night(state, seconds=0.25, rng=None):
                 if int(girl.get("power", 0)) == 9:
                     energy_loss *= 0.5
                 girl["energy"] = max(0.0, girl["energy"] - energy_loss)
-                girl["openness"] = min(100.0, girl["openness"] + UNITY_OPENNESS_GAIN_PER_EARN_TICK)
+                openness_gain = _unity_openness_gain(state, girl, work)
+                girl["openness"] = min(100.0, girl["openness"] + openness_gain)
             if client["session_left"] <= 1e-8:
                 _complete_night_session(state, booth["booth_index"], rng)
         # Unity only advances/generates when a booth is free. If full, the

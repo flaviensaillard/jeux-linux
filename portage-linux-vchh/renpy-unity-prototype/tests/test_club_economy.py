@@ -34,6 +34,7 @@ from club_economy import (
     _unity_client_happiness_max,
     _unity_earnings_tick,
     _unity_help_happiness_amount,
+    _unity_openness_gain,
     _unity_happiness_gain,
     _unity_investment_total_value,
     UNITY_POLICY_EARNINGS_BONUSES,
@@ -228,6 +229,21 @@ class ClubEconomyTests(unittest.TestCase):
         _unity_happiness_gain(self.state, girl, client, work)
         self.assertEqual(client["happiness"], 270.0)
 
+    def test_unity_openness_gain_uses_il_amount_investment_and_act_cap(self):
+        girl = self.state["staff"][0]
+        dance = next(item for item in WORK_TYPES if item["id"] == "dance")
+        girl["openness"] = 20.0
+        self.assertAlmostEqual(_unity_openness_gain(self.state, girl, dance), 0.07)
+        self.state["investment_levels"]["11"] = 2
+        self.assertAlmostEqual(_unity_openness_gain(self.state, girl, dance), 0.08)
+        girl["power"] = 18
+        self.assertAlmostEqual(_unity_openness_gain(self.state, girl, dance), 0.16)
+        girl["openness"] = UNITY_MIN_OPENNESS_BY_WORK["foreplay"]
+        self.assertEqual(_unity_openness_gain(self.state, girl, dance), 0.0)
+        sex = next(item for item in WORK_TYPES if item["id"] == "sex")
+        girl["openness"] = 99.9
+        self.assertAlmostEqual(_unity_openness_gain(self.state, girl, sex), 0.16)
+
     def test_unity_help_improvements_change_happiness_amount_at_exact_levels(self):
         self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 20.0)
         self.state["upgrades"]["bar"] = 1
@@ -371,7 +387,7 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(self.state["night"]["booths"][0]["client"]["session_left"], 20.0)
         tick_night(self.state, 1.0, random.Random(7))
         self.assertEqual(girl["energy"], energy_before - 1.0)
-        self.assertEqual(girl["openness"], openness_before + 0.5)
+        self.assertAlmostEqual(girl["openness"], openness_before + 0.07)
         tick_night(self.state, 19.0, random.Random(7))
         self.assertEqual(self.state["night"]["served"], 1)
         self.assertEqual(self.state["night"]["booths"][0]["client"], None)
