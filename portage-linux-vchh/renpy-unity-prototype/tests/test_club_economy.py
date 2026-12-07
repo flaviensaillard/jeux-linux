@@ -34,6 +34,7 @@ from club_economy import (
     _unity_client_type,
     _unity_client_happiness_max,
     _unity_earnings_tick,
+    _unity_favorite_sex_act,
     _unity_good_finisher_money_gain,
     _unity_finisher_popularity_gain,
     _unity_help_happiness_amount,
@@ -89,6 +90,12 @@ class ClubEconomyTests(unittest.TestCase):
             "money": 0, "influence": 0, "connections": 3})
         self.assertEqual(next_upgrade_cost(self.state, "personal_study"), {
             "money": 5000, "influence": 0, "connections": 0})
+        self.assertEqual(next_upgrade_cost(self.state, "performance_rooms"), {
+            "money": 0, "influence": 0, "connections": 0})
+        self.assertEqual(next_upgrade_cost(self.state, "investors"), {
+            "money": 0, "influence": 0, "connections": 2})
+        self.assertEqual(next_upgrade_cost(self.state, "modular_booths"), {
+            "money": 4000, "influence": 0, "connections": 0})
 
     def test_level_up_upgrade_matches_unity_costs_and_club_level_effect(self):
         self.assertEqual(next_upgrade_cost(self.state, "level_up"), {
@@ -210,6 +217,19 @@ class ClubEconomyTests(unittest.TestCase):
             "sex": ("anal", "back_vaginal"),
             "group": ("foursome", "orgy"),
         })
+
+    def test_favorite_sex_act_respects_room_policy_and_work_enum_ranges(self):
+        class MaxRange:
+            def randrange(self, start, stop):
+                return stop - 1
+
+        self.assertEqual(_unity_favorite_sex_act(self.state, MaxRange())["id"], "dance")
+        self.state["upgrades"]["performance_rooms"] = 4
+        self.state["policies"].extend(("pose_naked", "handjob", "blowjob"))
+        self.assertEqual(_unity_favorite_sex_act(self.state, MaxRange())["id"], "oral")
+        self.state["upgrades"]["performance_rooms"] = 6
+        self.state["policies"].append("threesome")
+        self.assertEqual(_unity_favorite_sex_act(self.state, MaxRange())["id"], "group")
 
     def test_unity_client_type_defaults_to_uniform_value_binned_by_thirty(self):
         class FixedRange:

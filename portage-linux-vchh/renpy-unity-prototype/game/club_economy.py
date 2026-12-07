@@ -40,6 +40,10 @@ UPGRADES = [
     {"id": "level_up", "name": "Niveau du club", "desc": "Débloque les paliers d’améliorations et augmente le niveau effectif du club.", "money": [0, 3000, 10000, 15000, 20000], "influence": [0, 0, 10, 40, 40], "connections": [0, 0, 0, 0, 10], "max": 5},
     {"id": "broker", "name": "Réseau d’intermédiaires", "desc": "Débloque les courtiers.", "money": [0], "connections": [3], "max": 1},
     {"id": "kitchen", "name": "Cuisine", "desc": "+5 énergie maximale par niveau.", "money": [600, 2000, 6000, 10000, 15000], "influence": [0, 0, 10, 10, 20], "connections": [0, 0, 0, 10, 10], "max": 5},
+    {"id": "investors", "name": "Investisseurs", "desc": "Débloque les investisseurs du club.", "money": [0, 0, 0, 0], "connections": [2, 3, 5, 7], "max": 4},
+    {"id": "special_training", "name": "Entraînements spéciaux", "desc": "Débloque des activités de streaming et d’entraînement.", "money": [1000, 2000, 3000, 4000, 5000, 6000], "max": 6},
+    {"id": "performance_rooms", "name": "Salles de prestation", "desc": "Débloque progressivement les salles pour les prestations.", "money": [0, 1000, 2000, 3000, 4000, 5000], "influence": [0, 0, 10, 20, 30, 40], "connections": [0, 0, 0, 0, 5, 10], "max": 6},
+    {"id": "modular_booths", "name": "Cabines modulaires", "desc": "Débloque le choix des spécialités des cabines.", "money": [4000, 8000, 12000, 16000, 20000, 30000], "influence": [0, 10, 20, 30, 40, 60], "connections": [0, 0, 0, 3, 7, 10], "max": 6},
 ]
 UPGRADE_BY_ID = {item["id"]: item for item in UPGRADES}
 
@@ -104,6 +108,12 @@ UNITY_PERFORMANCE_POLICIES = {
     "sex": ("facing_vaginal", "back_vaginal", "anal"),
     "group": ("threesome", "foursome", "orgy"),
 }
+# FavoriteSexAct checks the most advanced bought room together with that act's
+# base policy, then rolls from Dance through that room's work enum.
+UNITY_FAVORITE_ACT_ROOM_GATE = (
+    (6, "threesome"), (5, "facing_vaginal"), (4, "blowjob"),
+    (3, "handjob"), (2, "pose_naked"),
+)
 UNITY_MIN_OPENNESS_BY_WORK = {
     "dance": 0.0, "pose": 16.600000381469727,
     "foreplay": 33.20000076293945, "oral": 49.79999923706055,
@@ -830,6 +840,20 @@ def _unity_reputation_gain(state, girl, client, work):
     return float(client.get("happiness", 0)) * multiplier
 
 
+def _unity_favorite_sex_act(state, rng):
+    """Reproduce Client.FavoriteSexAct room/policy gates and enum range."""
+    room_level = int(state.get("upgrades", {}).get("performance_rooms", 0))
+    policy_ids = set(state.get("policies", ()))
+    max_act = 1  # Unity returns Work.DANCE when no room/policy gate is eligible.
+    for required_room, policy_id in UNITY_FAVORITE_ACT_ROOM_GATE:
+        if room_level >= required_room and policy_id in policy_ids:
+            max_act = required_room
+            break
+    # Unity Random.Range(1, upper) is max-exclusive; Work includes NONE at 0,
+    # so range(1, max_act + 1) produces exactly the available actual acts.
+    return WORK_TYPES[rng.randrange(1, max_act + 1) - 1]
+
+
 def _spawn_night_client(state, rng):
     night = state["night"]
     free_booth = next((i for i, booth in enumerate(night["booths"])
@@ -837,8 +861,7 @@ def _spawn_night_client(state, rng):
     if free_booth is None:
         return False
     client_type = _unity_client_type(state, rng)
-    choices = available_work_types(state) or WORK_TYPES[:1]
-    work = rng.choice(choices)
+    work = _unity_favorite_sex_act(state, rng)
     night["arrivals"] += 1
     dialogue = {
         "dance": "Bonsoir… j'aimerais commencer par une danse.",
