@@ -1350,6 +1350,15 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         return __exception;
     }
 
+    private static string LocalPathFromFileUrl(string url)
+    {
+        if (String.IsNullOrEmpty(url) || !url.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) return null;
+        string path = url.Substring("file:///".Length);
+        while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
+        path = "/" + Uri.UnescapeDataString(path).Replace('\\', '/');
+        return ResolvePathCaseInsensitive(path) ?? path;
+    }
+
     private static void NormalizeLocalImageUrl(ref string __0)
     {
         if (Path.DirectorySeparatorChar != '/' || String.IsNullOrEmpty(__0) ||
