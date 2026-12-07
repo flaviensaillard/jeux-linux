@@ -510,6 +510,10 @@ UNITY_FINISH_WINDOW_SECONDS = 15.0
 UNITY_HELP_REQUEST_SECONDS = 5.0
 UNITY_HELP_REQUEST_JITTER = 3.0
 UNITY_ASK_HELP_SECONDS = 10.0
+UNITY_CLIENT_HAPPINESS_MIN = 30.0
+UNITY_CLIENT_HAPPINESS_MAX = 60.0
+UNITY_HELP_HAPPINESS_BOOST = 20.0
+UNITY_WRONG_HELP_HAPPINESS_LOSS = 20.0
 UNITY_EARN_TICK_SECONDS = 1.0
 UNITY_BASE_EARNINGS = {
     "dance": 12, "pose": 13, "foreplay": 14,
@@ -593,7 +597,7 @@ def _spawn_night_client(state, rng):
         "help_type": None,
         "earnings": 0,
         "helped": False,
-        "happiness": 100.0,
+        "happiness": rng.uniform(UNITY_CLIENT_HAPPINESS_MIN, UNITY_CLIENT_HAPPINESS_MAX),
     }
     night["booths"][free_booth]["client"] = client
     _night_log(night, "%s arrive : il demande %s." % (client["name"], work["label"].lower()))
@@ -685,11 +689,11 @@ def help_night_client(state, booth_index, supplied, rng=None):
     if supplied not in available_night_help(state):
         return False
     if supplied == client["help_type"]:
-        client["happiness"] = min(200.0, client["happiness"] + 10.0)
+        client["happiness"] = min(200.0, client["happiness"] + UNITY_HELP_HAPPINESS_BOOST)
         client["dialogue"] = "Merci, c'est exactement ce qu'il me fallait."
         _night_log(night, "Vous apportez %s à %s." % (supplied, client["name"]))
     else:
-        client["happiness"] = max(0.0, client["happiness"] - 10.0)
+        client["happiness"] = max(0.0, client["happiness"] - UNITY_WRONG_HELP_HAPPINESS_LOSS)
         client["dialogue"] = "Ce n'est pas ce que j'avais demandé."
         _night_log(night, "%s reçoit le mauvais service auxiliaire." % client["name"])
     client["attention"] = False

@@ -24,6 +24,8 @@ from club_economy import (
     UNITY_BOOTH_SECONDS,
     UNITY_NEW_BOOTH_BONUS_SECONDS,
     UNITY_MIN_OPENNESS_BY_WORK,
+    UNITY_CLIENT_HAPPINESS_MIN,
+    UNITY_CLIENT_HAPPINESS_MAX,
     UNITY_POLICY_PREDECESSORS,
     POLICIES,
     _accepts_performance,
@@ -195,8 +197,14 @@ class ClubEconomyTests(unittest.TestCase):
         tick_night(self.state, 0.05, rng)
         self.assertTrue(client["attention"])
         self.assertTrue(help_night_client(self.state, 0, "boissons", rng))
-        self.assertEqual(client["happiness"], before + 10.0)
+        self.assertEqual(client["happiness"], before + 20.0)
         self.assertFalse(client["attention"])
+        self.state["upgrades"]["cigarette_dispenser"] = 1
+        client["help_type"] = "cigarettes"
+        client["attention"] = True
+        before = client["happiness"]
+        self.assertTrue(help_night_client(self.state, 0, "boissons", rng))
+        self.assertEqual(client["happiness"], before - 20.0)
 
     def test_live_night_uses_unity_duration_and_client_arrival_window(self):
         self.assertEqual(UNITY_NIGHT_SECONDS, 60.0)
@@ -212,6 +220,9 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(self.state["night"]["arrivals"], 0)
         tick_night(self.state, 0.01, random.Random(7))
         self.assertEqual(self.state["night"]["arrivals"], 1)
+        client = self.state["night"]["booths"][0]["client"]
+        self.assertGreaterEqual(client["happiness"], UNITY_CLIENT_HAPPINESS_MIN)
+        self.assertLessEqual(client["happiness"], UNITY_CLIENT_HAPPINESS_MAX)
         self.assertTrue(assign_night_girl(self.state, self.state["staff"][0]["id"], 0))
         self.assertEqual(self.state["night"]["booths"][0]["client"]["session_left"], 20.0)
         tick_night(self.state, 20.0, random.Random(7))
