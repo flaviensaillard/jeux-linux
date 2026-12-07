@@ -7,6 +7,7 @@ from club_economy import (
     buy_upgrade,
     capacity,
     new_game_state,
+    next_upgrade_cost,
     recruit,
     run_service,
     rest_all,
@@ -76,6 +77,26 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertTrue(buy_upgrade(self.state, "new_booths"))
         self.assertEqual(self.state["money"], 700)
         self.assertEqual(capacity(self.state), 3)
+
+    def test_level_up_upgrade_matches_unity_costs_and_club_level_effect(self):
+        self.assertEqual(next_upgrade_cost(self.state, "level_up"), {
+            "money": 0, "influence": 0, "connections": 0})
+        self.assertTrue(buy_upgrade(self.state, "level_up"))
+        self.assertEqual(self.state["club_level"], 1)
+        self.assertEqual(next_upgrade_cost(self.state, "level_up"), {
+            "money": 3000, "influence": 0, "connections": 0})
+        self.state.update({"money": 100000, "influence": 100, "connections": 10})
+        expected_steps = (
+            ({"money": 3000, "influence": 0, "connections": 0}, 2),
+            ({"money": 10000, "influence": 10, "connections": 0}, 3),
+            ({"money": 15000, "influence": 40, "connections": 0}, 7),
+            ({"money": 20000, "influence": 40, "connections": 10}, 7),
+        )
+        for cost, expected_level in expected_steps:
+            self.assertEqual(next_upgrade_cost(self.state, "level_up"), cost)
+            self.assertTrue(buy_upgrade(self.state, "level_up"))
+            self.assertEqual(self.state["club_level"], expected_level)
+        self.assertIsNone(next_upgrade_cost(self.state, "level_up"))
 
     def test_policy_uses_openness_threshold_predecessors_and_unlocks_work(self):
         self.state["money"] = 10000

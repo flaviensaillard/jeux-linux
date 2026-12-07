@@ -37,7 +37,7 @@ UPGRADES = [
     {"id": "personal_study", "name": "Bureau d'étude personnel", "desc": "Augmente le nombre de leçons/interactions quotidiennes.", "money": [600, 2000, 5000], "max": 3},
     {"id": "personal_coach", "name": "Coach personnel", "desc": "Débloque les compétences pour les dates avec Nicole.", "money": [800, 2400, 5500], "max": 3},
     {"id": "waitresses_costumes", "name": "Tenues des serveuses", "desc": "Améliore l'influence et la satisfaction des clients.", "money": [1500, 3500, 6500, 10000], "max": 4},
-    {"id": "level_up", "name": "Licence club premium", "desc": "Augmente progressivement les pourboires VIP.", "money": [2000, 6000, 12000], "max": 3},
+    {"id": "level_up", "name": "Niveau du club", "desc": "Débloque les paliers d’améliorations et augmente le niveau effectif du club.", "money": [0, 3000, 10000, 15000, 20000], "influence": [0, 0, 10, 40, 40], "connections": [0, 0, 0, 0, 10], "max": 5},
     {"id": "broker", "name": "Réseau d’intermédiaires", "desc": "Débloque les placements et échanges de ressources.", "money": [1500], "max": 1},
     {"id": "kitchen", "name": "Cuisine", "desc": "+5 énergie maximale par niveau (donnée Unity).", "money": [600, 2000, 6000, 10000, 15000], "max": 5},
 ]
@@ -195,6 +195,7 @@ def new_game_state():
         "reputation": 25,
         "influence": 0,
         "connections": 0,
+        "club_level": 0,
         "assistant_points": 0,
         "staff": staff,
         "candidates": candidates,
@@ -280,6 +281,12 @@ def buy_upgrade(state, upgrade_id):
     if upgrade_id == "kitchen":
         for girl in state["staff"]:
             girl["max_energy"] = 100 + 5 * state["upgrades"]["kitchen"]
+    elif upgrade_id == "level_up":
+        level = state["upgrades"]["level_up"]
+        # BuildImprovementsModifiers increments CLUB_LEVEL until the top two
+        # unlock tiers, where Unity sets it to 7.
+        state["club_level"] = 7 if level >= UPGRADE_BY_ID["level_up"]["max"] - 1 \
+            else int(state.get("club_level", 0)) + 1
     state["last_message"] = "%s passe au niveau %d." % (
         UPGRADE_BY_ID[upgrade_id]["name"], state["upgrades"][upgrade_id])
     return True
