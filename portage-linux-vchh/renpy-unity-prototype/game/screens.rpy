@@ -29,6 +29,45 @@ init python:
         }.get(upgrade_id, "icon_star_full")
         return "images/unity-ui/%s.png" % art
 
+    def _night_dragged(drags, drop):
+        if not drags or drop is None:
+            return False
+        source = drags[0].drag_name
+        target = drop.drag_name
+        if not source.startswith("girl:") or not target.startswith("booth:"):
+            return False
+        girl_id = source.split(":", 1)[1]
+        booth_index = int(target.split(":", 1)[1])
+        assigned = economy.assign_night_girl(game_state, girl_id, booth_index)
+        renpy.restart_interaction()
+        return assigned
+
+    def _advance_night(state):
+        still_running = economy.tick_night(state, 0.25, renpy.random)
+        if not still_running:
+            renpy.end_interaction("time")
+
+    def _night_worker_available(state):
+        night = state.get("night") or {}
+        busy = {g.get("id") for g in state.get("staff", []) if g.get("night_booth") is not None}
+        return next((g["id"] for g in state.get("staff", [])
+                     if g.get("working") and g.get("id") not in busy and g.get("energy", 0) >= 20), None)
+
+    def _night_booth_art(slot):
+        name = "night_booth_%02d.png" % (slot + 1) if slot < 4 else "night_booth_modular_%02d.png" % (slot + 1)
+        return "images/unity-ui/" + name
+
+    def _night_mood_art(client):
+        if client["happiness"] >= 120:
+            return "images/unity-ui/night_mood_happy.png"
+        if client["happiness"] >= 80:
+            return "images/unity-ui/night_mood_positive.png"
+        if client["happiness"] >= 50:
+            return "images/unity-ui/night_mood_slight_unhappy.png"
+        if client["happiness"] >= 20:
+            return "images/unity-ui/night_mood_unhappy.png"
+        return "images/unity-ui/night_mood_very_unhappy.png"
+
 screen unity_icon_button(label, icon, action, xpos, ypos, width=190, height=62, variant="pink"):
     button:
         xpos xpos
@@ -44,7 +83,7 @@ screen unity_icon_button(label, icon, action, xpos, ypos, width=190, height=62, 
             yalign 0.5
             if icon:
                 add icon xsize 30 ysize 30 fit "contain"
-            text label size 15 bold True color "#ffffff" outlines [(1, "#26142b", 0, 0)]
+            text label size (11 if len(label) > 18 else (12 if width < 180 else 15)) bold True color "#ffffff" outlines [(1, "#26142b", 0, 0)]
 
 screen resource_bar():
     # Recréation du TopInfoBar Unity (référence Canvas : 1920×1080, barre de 80 px).
@@ -57,18 +96,21 @@ screen resource_bar():
         fixed:
             xsize 1280
             ysize 54
-            text "[game_state['money']] $" xpos 16 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_money.png" xpos 174 ypos 5 xsize 50 ysize 42 fit "contain"
-            text "[game_state['influence']]" xpos 229 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_mafia.png" xpos 348 ypos 5 xsize 27 ysize 42 fit "contain"
-            text "[game_state['connections']]" xpos 394 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_police.png" xpos 494 ypos 5 xsize 26 ysize 42 fit "contain"
-            text "[game_state['reputation']]" xpos 571 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_popularity.png" xpos 911 ypos 6 xsize 36 ysize 40 fit "contain"
-            text "[game_state['assistant_points']]" xpos 979 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_star_full.png" xpos 1065 ypos 6 xsize 30 ysize 40 fit "contain"
-            text "[game_state['day']]" xpos 1138 ypos 17 size 17 bold True color "#ffffff"
-            add "images/unity-ui/icon_day.png" xpos 1216 ypos 8 xsize 42 ysize 36 fit "contain"
+            add "images/unity-ui/icon_money.png" xpos 24 ypos 15 xsize 43 ysize 23 fit "contain"
+            text "[game_state['money']] $" xpos 75 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_mafia.png" xpos 250 ypos 12 xsize 22 ysize 29 fit "contain"
+            text "[game_state['influence']]" xpos 279 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_connection.png" xpos 345 ypos 13 xsize 21 ysize 27 fit "contain"
+            text "[game_state['connections']]" xpos 373 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_police.png" xpos 493 ypos 13 xsize 20 ysize 27 fit "contain"
+            text "[game_state['influence']]" xpos 519 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_popularity.png" xpos 615 ypos 14 xsize 27 ysize 24 fit "contain"
+            text "[game_state['reputation']]" xpos 649 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_star_full.png" xpos 805 ypos 14 xsize 22 ysize 22 fit "contain"
+            text "[game_state['assistant_points']]" xpos 835 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_day.png" xpos 1086 ypos 15 xsize 28 ysize 22 fit "contain"
+            text "[game_state['day']]" xpos 1121 ypos 18 size 17 bold True color "#ffffff"
+            add "images/unity-ui/icon_sound.png" xpos 1225 ypos 15 xsize 23 ysize 23 fit "contain"
 
 screen club_hub():
     tag game
@@ -76,26 +118,29 @@ screen club_hub():
     use resource_bar
 
     # Scene ClubScene : positions/tailles basées sur les RectTransform Unity, ramenées en 1280×720.
-    use unity_icon_button("NEW PLANNING", None, Return("planning"), 530, 74, 218, 160, "blue")
-    use unity_icon_button("RECRUIT GIRLS", None, Return("recruitment"), 822, 66, 130, 65, "pink")
-    use unity_icon_button("STAFF", None, Return("team"), 822, 138, 130, 65, "silver")
-    use unity_icon_button("IMPROVEMENTS", None, Return("upgrades"), 112, 66, 174, 67, "pink")
-    use unity_icon_button("NEW POLICIES", None, Return("policies"), 112, 159, 174, 67, "silver")
-    use unity_icon_button("POLICIES BOUGHT", None, Return("policies"), 332, 159, 174, 67, "green")
-    use unity_icon_button("WARDROBE", None, Return("gallery"), 112, 251, 174, 67, "silver")
-    use unity_icon_button("OFFICE", None, Return("office"), 911, 251, 166, 67, "silver")
-    use unity_icon_button("LOUNGE", None, Return("lounge"), 332, 66, 174, 67, "green")
-    use unity_icon_button("INTERACTION", None, Return("lounge"), 720, 251, 130, 67, "silver")
+    use unity_icon_button("PLANNING DES CABINES", "images/unity-ui/icon_dance.png", Return("planning"), 530, 74, 218, 160, "blue")
+    use unity_icon_button("RECRUTER", "images/unity-ui/icon_popularity.png", Return("recruitment"), 822, 66, 130, 65, "pink")
+    use unity_icon_button("ÉQUIPE", "images/unity-ui/icon_popularity.png", Return("team"), 822, 138, 130, 65, "silver")
+    use unity_icon_button("AMÉLIORATIONS", "images/unity-ui/upgrade_booth_1.png", Return("upgrades"), 112, 66, 174, 67, "pink")
+    use unity_icon_button("NOUVELLES POLITIQUES", "images/unity-ui/icon_dance.png", Return("policies"), 112, 159, 174, 67, "silver")
+    use unity_icon_button("POLITIQUES ADOPTÉES", "images/unity-ui/icon_star_full.png", Return("policies"), 332, 159, 174, 67, "green")
+    use unity_icon_button("GARDE-ROBE", "images/unity-ui/upgrade_wardrobe.png", Return("gallery"), 112, 251, 174, 67, "silver")
+    use unity_icon_button("GESTION", "images/unity-ui/icon_popularity.png", Return("office"), 112, 345, 174, 67, "green")
+    use unity_icon_button("AMÉLIORATIONS ACHETÉES", "images/unity-ui/icon_connection.png", Return("upgrades"), 332, 251, 174, 67, "silver")
+    use unity_icon_button("BUREAU", "images/unity-ui/icon_connection.png", Return("office"), 911, 251, 166, 67, "silver")
+    use unity_icon_button("SALON PRIVÉ", "images/unity-ui/upgrade_lounge_basic.png", Return("lounge"), 332, 66, 174, 67, "green")
+    use unity_icon_button("INTERACTIONS", "images/unity-ui/icon_booth_bunny.png", Return("interactions"), 720, 251, 130, 67, "silver")
+    use unity_icon_button("PERSONNEL", "images/unity-ui/icon_star_full.png", Return("interactions"), 1086, 251, 150, 67, "blue")
 
     hbox:
         xpos 18
         ypos 659
-        spacing 10
-        imagebutton idle "images/unity-ui/label_save.png" action ShowMenu("save") xsize 86 ysize 35
-        imagebutton idle "images/unity-ui/label_menu.png" action ShowMenu("main_menu") xsize 90 ysize 35
-        imagebutton idle "images/unity-ui/label_load.png" action ShowMenu("load") xsize 86 ysize 35
+        spacing 7
+        textbutton "SAUVEGARDER" style "prototype_button_compact" action ShowMenu("save")
+        textbutton "MENU" style "prototype_button_compact" action ShowMenu("main_menu")
+        textbutton "CHARGER" style "prototype_button_compact" action ShowMenu("load")
     text "[game_state['last_message']]" xpos 26 ypos 625 size 14 color "#ffffff" outlines [(1, "#000000", 0, 0)]
-    text "[economy.capacity(game_state)] CABINES   •   [len(game_state['staff'])] GIRLS" xpos 292 ypos 336 size 17 bold True color "#ffffff" outlines [(1, "#000000", 0, 0)]
+    text "[economy.capacity(game_state)] CABINES   •   [len(game_state['staff'])] EMPLOYÉES" xpos 292 ypos 336 size 17 bold True color "#ffffff" outlines [(1, "#000000", 0, 0)]
 
 screen planning_screen():
     modal True
@@ -113,7 +158,7 @@ screen planning_screen():
             hbox:
                 spacing 12
                 add "images/unity-ui/button_blue.png" xsize 58 ysize 38 fit "contain"
-                text "NEW GIRL PLANNING" size 27 bold True color "#ffffff" yalign 0.5 outlines [(2, "#101019", 1, 1)]
+                text "PLANIFICATION DES CABINES" size 27 bold True color "#ffffff" yalign 0.5 outlines [(2, "#101019", 1, 1)]
                 text "CABINES : [economy.capacity(game_state)]" size 16 bold True color "#ffffff" yalign 0.5
             hbox:
                 spacing 5
@@ -170,9 +215,174 @@ screen planning_screen():
             hbox:
                 xalign 0.5
                 spacing 15
-                textbutton "TO CLUB" style "prototype_button_silver" action Return("back")
-                textbutton "ALL REST" style "prototype_button_silver" action Function(economy.rest_all, game_state)
-                textbutton "START DAY" style "prototype_button_blue" action Return("run_service")
+                textbutton "RETOUR AU CLUB" style "prototype_button_silver" action Return("back")
+                textbutton "TOUTES AU REPOS" style "prototype_button_silver" action Function(economy.rest_all, game_state)
+                textbutton "TOUTES AU TRAVAIL" style "prototype_button_green" action Function(economy.work_all, game_state)
+                textbutton "DÉMARRER LA NUIT" style "prototype_button_blue" action Return("run_service")
+
+screen service_screen():
+    modal True
+    add "images/booth-area.jpeg" xysize (1280, 720)
+    add Solid("#07030bc9")
+    use resource_bar
+    $ night = game_state["night"]
+    timer 0.25 repeat True action Function(_advance_night, game_state)
+
+    frame:
+        xpos 18
+        ypos 62
+        xsize 1244
+        ysize 52
+        background Frame("images/unity-ui/button_silver.png", 22, 18)
+        hbox:
+            xfill True
+            yalign 0.5
+            spacing 14
+            text "NUIT [game_state['day']]" size 18 bold True color "#ffffff" outlines [(1, "#17101d", 0, 0)]
+            add "images/unity-ui/icon_day.png" xsize 28 ysize 26 fit "contain"
+            text "TEMPS RESTANT" size 16 bold True color "#ffffff"
+            text "[int(night['remaining'])] s" size 22 bold True color "#fff2a8"
+            bar:
+                value (60.0 - night["remaining"])
+                range 60.0
+                xsize 430
+                ysize 18
+                yalign 0.5
+            text "CLIENT SUIVANT : [max(0, int(night['spawn_in']))] s" size 14 color "#ffffff" yalign 0.5
+            textbutton ("REPRENDRE" if night["paused"] else "PAUSE") style "prototype_button_silver" action Function(economy.toggle_night_pause, game_state)
+            textbutton "TERMINER LA NUIT" style "prototype_button_pink" action Return("early")
+
+    frame:
+        xpos 16
+        ypos 124
+        xsize 228
+        ysize 524
+        background Frame("images/unity-ui/planning_panel.png", 28, 18)
+        vbox:
+            spacing 6
+            text "ÉQUIPE EN SERVICE" size 17 bold True color "#ffffff" xalign 0.5
+            text "Glissez une employée sur un client." size 12 color "#fff0fa" xalign 0.5
+            null height 385
+            text "Les cabines grisées ne sont pas construites." size 11 color "#ded5e4" xalign 0.5 textalign 0.5
+
+    # Une seule draggroup réunit le roster et les six cibles de cabine : le dépôt
+    # d'une fille sur le client est donc un vrai drag-and-drop Ren'Py.
+    draggroup:
+        for index, girl in enumerate(game_state["staff"][:6]):
+            $ booth_busy = girl.get("night_booth")
+            drag:
+                drag_name ("girl:%s" % girl["id"])
+                draggable (girl["working"] and booth_busy is None and girl["energy"] >= 20 and not night["paused"])
+                droppable False
+                drag_raise True
+                dragged _night_dragged
+                xpos 26
+                ypos (180 + index * 76)
+                frame:
+                    xsize 206
+                    ysize 70
+                    background Frame("images/unity-ui/button_%s.png" % ("green" if girl["working"] and booth_busy is None else "silver"), 18, 16)
+                    hbox:
+                        spacing 7
+                        add girl["portrait"] xsize 48 ysize 60 fit "contain" yalign 0.5
+                        vbox:
+                            xsize 142
+                            yalign 0.5
+                            text "[girl['name']]" size 13 bold True color "#ffffff"
+                            text "ÉNERGIE [girl['energy']] / [girl['max_energy']]" size 11 color "#fff4fa"
+                            if booth_busy is not None:
+                                text "EN CABINE [booth_busy + 1]" size 10 color "#ffe8a0"
+                            elif girl["working"]:
+                                text "GLISSER VERS UN CLIENT" size 9 color "#d9ffd9"
+                            else:
+                                text "HORS PLANNING" size 10 color "#e1dce5"
+
+        for index, booth in enumerate(night["booths"]):
+            $ client = booth["client"]
+            $ available_girl_id = _night_worker_available(game_state)
+            $ assigned_girl = next((g for g in game_state["staff"] if client and g["id"] == client["girl_id"]), None)
+            drag:
+                drag_name ("booth:%d" % index)
+                draggable False
+                droppable (booth["active"] and client is not None and not client["girl_id"] and not night["paused"])
+                xpos (256 + (index % 3) * 329)
+                ypos (124 + (index // 3) * 264)
+                frame:
+                    xsize 317
+                    ysize 250
+                    background Frame("images/unity-ui/button_%s.png" % ("silver" if booth["active"] else "silver"), 20, 17)
+                    if not booth["active"]:
+                        vbox:
+                            xalign 0.5
+                            yalign 0.5
+                            add "images/unity-ui/icon_star_empty.png" xsize 56 ysize 56 fit "contain" xalign 0.5
+                            text "CABINE VERROUILLÉE" size 14 bold True color "#ffffff" xalign 0.5
+                            text "À construire dans les améliorations" size 11 color "#ffffff" xalign 0.5
+                    else:
+                        hbox:
+                            spacing 8
+                            add _night_booth_art(index) xsize 105 ysize 215 fit "contain" yalign 0.5
+                            vbox:
+                                xsize 188
+                                spacing 5
+                                text "CABINE [index + 1]" size 15 bold True color "#ffffff"
+                                if client is None:
+                                    add "images/unity-ui/icon_day.png" xsize 29 ysize 29 fit "contain"
+                                    text "EN ATTENTE D'UN CLIENT" size 11 color "#ffffff"
+                                    text "Prochaine arrivée dans [int(night['spawn_in'])] s" size 10 color "#e7d9ec"
+                                elif client["girl_id"] and assigned_girl:
+                                    hbox:
+                                        spacing 5
+                                        add assigned_girl["portrait"] xsize 40 ysize 50 fit "contain"
+                                        add "images/unity-ui/night_client.png" xsize 34 ysize 42 fit "contain"
+                                        add _night_mood_art(client) xsize 26 ysize 26 fit "contain" yalign 0.5
+                                    text "[assigned_girl['name']] • [client['name']]" size 11 bold True color "#ffffff"
+                                    text "[economy.WORK_LABELS[client['wants']]] • [int(client['session_left'])] s" size 11 color "#fff0b8"
+                                    bar:
+                                        value (20.0 - client["session_left"])
+                                        range 20.0
+                                        xsize 170
+                                        ysize 10
+                                    text "+[client['earnings']] $" size 11 bold True color "#bdffb5"
+                                elif client is not None:
+                                    hbox:
+                                        spacing 6
+                                        add "images/unity-ui/night_client.png" xsize 48 ysize 58 fit "contain"
+                                        vbox:
+                                            xsize 128
+                                            text "[client['name']]" size 13 bold True color "#ffffff"
+                                            text "DEMANDE : [economy.WORK_LABELS[client['wants']]]" size 10 color "#fff1af"
+                                            add _night_mood_art(client) xsize 24 ysize 24 fit "contain"
+                                    text "[client['dialogue']]" size 10 color "#ffffff" xmaximum 178
+                                    if client["attention"]:
+                                        hbox:
+                                            spacing 4
+                                            textbutton "RASSURER" style "prototype_button_compact" action Function(economy.help_night_client, game_state, index)
+                                            textbutton "IGNORER" style "prototype_button_compact" action Function(economy.ignore_night_client, game_state, index)
+                                    elif available_girl_id:
+                                        textbutton "AFFECTER [next(g['name'] for g in game_state['staff'] if g['id'] == available_girl_id)]" style "prototype_button_green" action Function(economy.assign_night_girl, game_state, available_girl_id, index)
+                                    else:
+                                        text "DÉPOSEZ UNE EMPLOYÉE ICI" size 10 bold True color "#ffe7a6"
+
+    frame:
+        xpos 256
+        ypos 655
+        xsize 988
+        ysize 45
+        background Frame("images/unity-ui/button_silver.png", 20, 16)
+        hbox:
+            spacing 8
+            add "images/unity-ui/icon_booth_bunny.png" xsize 26 ysize 26 fit "contain" yalign 0.5
+            text "[night['message']]" size 13 bold True color "#ffffff" yalign 0.5
+
+    if night["paused"]:
+        frame:
+            xalign 0.5
+            yalign 0.5
+            xsize 420
+            ysize 110
+            background Frame("images/unity-ui/button_blue.png", 28, 22)
+            text "NUIT EN PAUSE" size 28 bold True color "#ffffff" xalign 0.5 yalign 0.5
 
 screen day_report_screen():
     modal True
@@ -184,7 +394,7 @@ screen day_report_screen():
         ypos 106
         xsize 310
         spacing 8
-        text "DAILY REPORT" size 25 bold True color "#332331" xalign 0.5
+        text "BILAN DE LA NUIT" size 25 bold True color "#332331" xalign 0.5
         text "JOUR [game_state['last_report']['day_completed']]" size 17 bold True color "#4d3848" xalign 0.5
         null height 4
         hbox:
@@ -192,15 +402,15 @@ screen day_report_screen():
             add "images/unity-ui/icon_money.png" xsize 30 ysize 20 fit "contain"
             text "[game_state['last_report']['gross']] $" size 17 bold True color "#253d21"
             text "− [game_state['last_report']['payroll']] $" size 15 color "#633d42"
-        text "NET : [_money(game_state['last_report']['net'])]" size 19 bold True color "#2e512a" xalign 0.5
+        text "BÉNÉFICE NET : [_money(game_state['last_report']['net'])]" size 19 bold True color "#2e512a" xalign 0.5
         hbox:
             spacing 8
             add "images/unity-ui/icon_popularity.png" xsize 24 ysize 20 fit "contain"
             text "RÉPUTATION +[game_state['last_report']['reputation_gain']]" size 15 bold True color "#423347"
-        text "CLIENTS : [game_state['last_report']['served']] • SATISFAITS : [game_state['last_report']['satisfied']]" size 13 color "#423347" xalign 0.5
+        text "CLIENTS SERVIS : [game_state['last_report']['served']] • SATISFAITS : [game_state['last_report']['satisfied']]" size 13 color "#423347" xalign 0.5
         null height 4
         for item in game_state["last_report"]["staff"]:
-            text "[item['name']] • [item['clients']] clients • [item['gross']] $" size 13 color "#493946"
+            text "[item['name']] • [item['clients']] clients servis • [item['gross']] $" size 13 color "#493946"
         null height 8
         textbutton "CONTINUER" style "prototype_button_pink" action Return() xalign 0.5
 
@@ -263,7 +473,7 @@ screen recruitment_screen():
                 vbox:
                     xsize 780
                     spacing 9
-                    text "RECRUITMENT AGENCY" size 25 bold True color "#ffffff" outlines [(2, "#170a16", 1, 1)]
+                    text "AGENCE DE RECRUTEMENT" size 25 bold True color "#ffffff" outlines [(2, "#170a16", 1, 1)]
                     text candidate["name"] size 35 bold True color "#fff0fa"
                     hbox:
                         spacing 8
@@ -277,17 +487,17 @@ screen recruitment_screen():
                         background Frame("images/unity-ui/planning_panel.png", 26, 18)
                         vbox:
                             spacing 4
-                            text "PERFORMANCE SKILLS" size 16 bold True color "#ffffff"
-                            text "DANSE [candidate['skills']['dancing']]     POSE [candidate['skills']['posing']]     FOREPLAY [candidate['skills']['foreplay']]" size 15 color "#ffffff"
-                            text "ORAL [candidate['skills']['oral']]     SEX [candidate['skills']['sex']]     GROUP [candidate['skills']['group']]" size 15 color "#ffffff"
+                            text "COMPÉTENCES DE PRESTATION" size 16 bold True color "#ffffff"
+                            text "DANSE [candidate['skills']['dancing']]     POSE [candidate['skills']['posing']]     PRÉLIMINAIRES [candidate['skills']['foreplay']]" size 15 color "#ffffff"
+                            text "ORAL [candidate['skills']['oral']]     SEXE [candidate['skills']['sex']]     GROUPE [candidate['skills']['group']]" size 15 color "#ffffff"
                     frame:
                         xfill True
                         background Solid("#19121eea")
                         hbox:
                             spacing 12
                             add "images/unity-ui/icon_money.png" xsize 40 ysize 24 fit "contain" yalign 0.5
-                            text "HIRE COST  [candidate['hire_cost']] $" size 20 bold True color "#ffffff" yalign 0.5
-                            textbutton "HIRE GIRL" style "prototype_button_green" action Function(economy.recruit, game_state, candidate["id"])
+                            text "COÛT DU RECRUTEMENT : [candidate['hire_cost']] $" size 20 bold True color "#ffffff" yalign 0.5
+                            textbutton "RECRUTER" style "prototype_button_green" action Function(economy.recruit, game_state, candidate["id"])
                     text "CANDIDATES" size 15 bold True color "#eac2e0"
                     hbox:
                         spacing 8
@@ -300,9 +510,9 @@ screen recruitment_screen():
                                 add girl["portrait"] xsize 78 ysize 68 fit "contain" xalign 0.5 yalign 0.5
                     hbox:
                         spacing 12
-                        textbutton "PREVIOUS GIRL" style "prototype_button_silver" action SetVariable("recruit_pick_id", game_state["candidates"][(max(0, [g['id'] for g in game_state['candidates']].index(recruit_pick_id) - 1))]["id"])
-                        textbutton "NEXT GIRL" style "prototype_button_blue" action SetVariable("recruit_pick_id", game_state["candidates"][([g['id'] for g in game_state['candidates']].index(recruit_pick_id) + 1) % len(game_state['candidates'])]["id"])
-                        textbutton "TO CLUB" style "prototype_button_pink" action Return()
+                        textbutton "PRÉCÉDENTE" style "prototype_button_silver" action SetVariable("recruit_pick_id", game_state["candidates"][(max(0, [g['id'] for g in game_state['candidates']].index(recruit_pick_id) - 1))]["id"])
+                        textbutton "SUIVANTE" style "prototype_button_blue" action SetVariable("recruit_pick_id", game_state["candidates"][([g['id'] for g in game_state['candidates']].index(recruit_pick_id) + 1) % len(game_state['candidates'])]["id"])
+                        textbutton "RETOUR AU CLUB" style "prototype_button_pink" action Return()
     else:
         frame:
             xalign 0.5
@@ -313,8 +523,8 @@ screen recruitment_screen():
             vbox:
                 xalign 0.5
                 yalign 0.5
-                text "NO CANDIDATES AVAILABLE" size 24 color "#ffffff" xalign 0.5
-                textbutton "TO CLUB" style "prototype_button_pink" action Return() xalign 0.5
+                text "AUCUNE CANDIDATE DISPONIBLE" size 24 color "#ffffff" xalign 0.5
+                textbutton "RETOUR AU CLUB" style "prototype_button_pink" action Return() xalign 0.5
 
 screen upgrades_screen():
     modal True
@@ -352,7 +562,7 @@ screen upgrades_screen():
                                     text "[upgrade['name']] — niveau [level]/[upgrade['max']]" size 19 color "#ffffff" bold True
                                     text "[upgrade['desc']]" size 15 color "#ddcfe3"
                                 if cost is None:
-                                    text "MAX" size 19 color "#ffe7a6" yalign 0.5
+                                    text "MAXIMUM" size 19 color "#ffe7a6" yalign 0.5
                                 else:
                                     vbox:
                                         xsize 390
@@ -420,7 +630,7 @@ screen lounge_screen():
         background Solid("#21162bef")
         vbox:
             spacing 10
-            text "LOUNGE — FORMATION" size 32 bold True color "#ffe2f7" xalign 0.5
+            text "SALON PRIVÉ — FORMATION" size 32 bold True color "#ffe2f7" xalign 0.5
             text "Niveau lounge : [game_state['upgrades'].get('lounge', 0)]  •  Leçons utilisées : [game_state['lessons_used']]" size 18 color "#e7d9ec" xalign 0.5
             if game_state["upgrades"].get("lounge", 0) < 1:
                 text "Le Lounge doit être construit dans les améliorations avant de pouvoir organiser des leçons." size 18 color "#ffe7a6" xalign 0.5
@@ -452,6 +662,36 @@ screen lounge_screen():
                                         textbutton "+2 / 100 $" style "prototype_button_compact" action Function(economy.train, game_state, girl["id"], skill)
             textbutton "RETOUR" style "prototype_button_pink" action Return() xalign 0.5
 
+screen interactions_screen():
+    modal True
+    add "images/unity-ui/bg_office.png" xysize (1280, 720)
+    add Solid("#08030b88")
+    use resource_bar
+    frame:
+        xpos 90
+        ypos 86
+        xsize 1100
+        ysize 560
+        background Frame("images/unity-ui/planning_panel.png", 36, 24)
+        hbox:
+            spacing 24
+            add "images/girls/nicole.png" xsize 370 ysize 510 fit "contain" yalign 0.5
+            vbox:
+                xsize 650
+                yalign 0.5
+                spacing 16
+                text "INTERACTIONS DU CLUB" size 29 bold True color "#ffffff" xalign 0.5
+                text "Nicole est restée tard au bureau après le service. Passe la voir pour discuter." size 19 color "#f5e8f2" xalign 0.5 textalign 0.5
+                frame:
+                    xfill True
+                    ysize 125
+                    background Frame("images/unity-ui/button_silver.png", 24, 20)
+                    text "« Tu tiens vraiment à mes yeux ? Ce n'est généralement pas cette paire-là qui attire ton regard… »" size 19 color "#ffffff" xalign 0.5 yalign 0.5 textalign 0.5 xmaximum 570
+                if game_state["day"] < 2:
+                    text "La conversation se débloque après votre première nuit." size 16 color "#ffe7a6" xalign 0.5
+                textbutton "PARLER À NICOLE" style "prototype_button_pink" action Return("talk_nicole") xalign 0.5
+                textbutton "RETOUR AU CLUB" style "prototype_button_silver" action Return() xalign 0.5
+
 screen office_screen():
     modal True
     add "images/unity-ui/bg_office.png" xysize (1280, 720)
@@ -465,37 +705,37 @@ screen office_screen():
         background Frame("images/unity-ui/planning_panel.png", 36, 24)
         vbox:
             spacing 10
-            text "OFFICE" size 28 bold True color "#ffffff" xalign 0.5 outlines [(2, "#08070d", 1, 1)]
-            text "CLUB MANAGEMENT" size 16 color "#eeeeee" xalign 0.5
+            text "BUREAU" size 28 bold True color "#ffffff" xalign 0.5 outlines [(2, "#08070d", 1, 1)]
+            text "GESTION DU CLUB" size 16 color "#eeeeee" xalign 0.5
             hbox:
                 spacing 18
                 add "images/unity-ui/icon_popularity.png" xsize 56 ysize 48 fit "contain"
                 vbox:
                     yalign 0.5
-                    text "STAFF / ACTIVE BOOTHS" size 15 bold True color "#ffffff"
+                    text "ÉQUIPE / CABINES ACTIVES" size 15 bold True color "#ffffff"
                     text "[len(game_state['staff'])] employées • [economy.capacity(game_state)] cabines" size 18 color "#ffffff"
             hbox:
                 spacing 18
                 add "images/unity-ui/icon_booth_bunny.png" xsize 56 ysize 52 fit "contain"
                 vbox:
                     yalign 0.5
-                    text "CUSTOMERS SERVED" size 15 bold True color "#ffffff"
+                    text "CLIENTS SERVIS" size 15 bold True color "#ffffff"
                     text "[game_state['total_clients']]" size 18 color "#ffffff"
             hbox:
                 spacing 18
                 add "images/unity-ui/icon_dance.png" xsize 56 ysize 52 fit "contain"
                 vbox:
                     yalign 0.5
-                    text "POLICIES / UPGRADES" size 15 bold True color "#ffffff"
-                    text "[len(game_state['policies'])] policies • [sum(game_state['upgrades'].values())] upgrade levels" size 18 color "#ffffff"
+                    text "POLITIQUES / AMÉLIORATIONS" size 15 bold True color "#ffffff"
+                    text "[len(game_state['policies'])] politiques • [sum(game_state['upgrades'].values())] niveaux d’amélioration" size 18 color "#ffffff"
             hbox:
                 spacing 18
                 add "images/unity-ui/icon_money.png" xsize 56 ysize 36 fit "contain"
                 vbox:
                     yalign 0.5
-                    text "ESTIMATED DAILY PAYROLL" size 15 bold True color "#ffffff"
+                    text "MASSE SALARIALE ESTIMÉE PAR JOUR" size 15 bold True color "#ffffff"
                     text "[sum([_girl_salary(g) for g in game_state['staff']])] $" size 18 color "#ffffff"
-            textbutton "TO CLUB" style "prototype_button_pink" action Return() xalign 0.5
+            textbutton "RETOUR AU CLUB" style "prototype_button_pink" action Return() xalign 0.5
 
 screen gallery_screen():
     modal True
