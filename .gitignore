@@ -44,3 +44,13 @@ venus_club_renpy/errors.txt
 portage-linux-vchh/.venv_unitypy
 portage-linux-vchh/venusclub-health-addon/.build
 
+
+# Ren'Py prototype local runtime data
+portage-linux-vchh/renpy-unity-prototype/game/cache/
+portage-linux-vchh/renpy-unity-prototype/game/saves/
+portage-linux-vchh/renpy-unity-prototype/game/log.txt
+portage-linux-vchh/renpy-unity-prototype/game/traceback.txt
+
+# Python bytecode
+__pycache__/
+*.py[cod]
