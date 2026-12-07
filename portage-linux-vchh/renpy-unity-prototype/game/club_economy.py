@@ -522,6 +522,21 @@ UNITY_BASE_EARNINGS = {
     "dance": 12, "pose": 13, "foreplay": 14,
     "oral": 15, "sex": 16, "group": 17,
 }
+# Unity's initial policy multipliers are 0.8. Per-policy income and
+# happiness increments are intentionally not mapped until policy-name/IL crosswalk
+# is complete; do not guess which of the prototype's grouped policy ids apply.
+UNITY_POLICY_HAPPINESS_MULTIPLIER = {
+    "dance": 0.8, "pose": 0.8, "foreplay": 0.8,
+    "oral": 0.8, "sex": 0.8, "group": 0.8,
+}
+UNITY_EARN_SKILL_MULTIPLIER = 0.15
+UNITY_EARN_POPULARITY_MULTIPLIER = 0.1
+UNITY_EARN_HAPPINESS_MULTIPLIER = 0.1
+UNITY_EARN_CLIENT_MULTIPLIER_BASE = 0.3
+UNITY_EARN_CLIENT_MULTIPLIER_PER_TYPE = 0.01
+UNITY_HAPPINESS_GAIN_MULTIPLIER = 0.025
+UNITY_HAPPINESS_BASE_GAIN = 0.2
+UNITY_STAT_GAIN_CHANCE_THRESHOLD = 90
 
 
 def _night_log(night, text):
@@ -568,12 +583,82 @@ def start_night(state, rng=None):
     return True
 
 
+def _unity_client_type(state, rng):
+    """SelectClientType's default path; crime-service modifiers are not modelled."""
+    # Without a subscribed crime service Unity leaves the reputation term at zero
+    # and selects from Range(0, 60), then floors the result by 30.
+    return max(0, floor(rng.uniform(0.0, 60.0) / 30.0))
+
+
+def _unity_earnings_tick(state, girl, client, work, rng):
+    """Core BoothGameClientEnd.EarnMoney formula, omitting unavailable game systems."""
+    power = int(girl.get("power", 0))
+    client_type = int(client.get("client_type", 0))
+    if power == 11:
+        upgrade_client = rng.random() < 0.05
+        if upgrade_client and client_type < 26:
+            client_type += 1
+            client["client_type"] = client_type
+
+    # BaseMoneyAmount includes the Unity investment modifier; the current model
+    # has no faithful Investment.TotalValue(0) data, so its default is zero.
+    base_amount = UNITY_BASE_EARNINGS[work["id"]]
+    skill = float(girl.get("skills", {}).get(work["skill"], 0))
+    base_amount += skill * UNITY_EARN_SKILL_MULTIPLIER
+    base_amount += float(girl.get("popularity", 0)) * UNITY_EARN_POPULARITY_MULTIPLIER
+    base_amount += float(client.get("happiness", 0)) * UNITY_EARN_HAPPINESS_MULTIPLIER
+    multiplier = UNITY_EARN_CLIENT_MULTIPLIER_BASE + (
+        UNITY_EARN_CLIENT_MULTIPLIER_PER_TYPE * client_type)
+    if int(client.get("client_group", 0)) >= 1 and power == 15:
+        multiplier += 0.25
+    amount = int(round(base_amount * multiplier))
+    if power == 21:
+        amount = int(round(amount * (0.0, 0.75, 1.25, 1.5, 2.0)[rng.randrange(0, 5)]))
+    elif power == 18:
+        amount //= 2
+    elif power == 25:
+        amount *= 2
+    return amount
+
+
+def _unity_skill_gain(girl, work, rng):
+    """Apply Unity's work-XP threshold roll and power 1 modifier."""
+    roll = rng.randrange(0, 100) - UNITY_STAT_GAIN_CHANCE_THRESHOLD
+    if int(girl.get("power", 0)) == 1:
+        # IL: (roll - 10) / (0.75 + 0.5 * JobValue(3)); the
+        # corresponding assistant job is absent here, so JobValue(3) is zero.
+        roll = int(round((roll - 10) / 0.75))
+    if roll <= 0:
+        return False
+    stats = girl.setdefault("skills", {})
+    stats[work["skill"]] = min(100, int(stats.get(work["skill"], 0)) + 1)
+    girl["work_xp"] = int(girl.get("work_xp", 0)) + 1
+    return True
+
+
+def _unity_happiness_gain(state, girl, client, work):
+    multiplier = UNITY_POLICY_HAPPINESS_MULTIPLIER[work["id"]]
+    skill = int(girl.get("skills", {}).get(work["skill"], 0))
+    gain = (0.5 * (int(girl.get("popularity", 0)) * 3 // 2 + skill)
+            * UNITY_HAPPINESS_GAIN_MULTIPLIER * multiplier + UNITY_HAPPINESS_BASE_GAIN)
+    power = int(girl.get("power", 0))
+    if power == 10:
+        gain *= 2.0
+    elif power == 11:
+        gain *= 1.0 + 0.1 * int(client.get("client_group", 0))
+    elif power == 25:
+        gain *= 2.0
+    client["happiness"] = min(200.0, float(client.get("happiness", 0)) + gain)
+    return gain
+
+
 def _spawn_night_client(state, rng):
     night = state["night"]
     free_booth = next((i for i, booth in enumerate(night["booths"])
                        if booth["active"] and booth["client"] is None), None)
     if free_booth is None:
         return False
+    client_type = _unity_client_type(state, rng)
     choices = available_work_types(state) or WORK_TYPES[:1]
     work = rng.choice(choices)
     night["arrivals"] += 1
@@ -589,6 +674,8 @@ def _spawn_night_client(state, rng):
         "id": night["arrivals"],
         "name": "Client %02d" % night["arrivals"],
         "dialogue": dialogue,
+        "client_type": client_type,
+        "client_group": 0,
         "wants": work["id"],
         "waited": 0.0,
         "attention": False,
@@ -651,7 +738,6 @@ def assign_night_girl(state, girl_id, booth_index, rng=None):
     client["help_remaining"] = 0.0
     client["help_type"] = rng.choice(("cigarettes", "boissons", "stimulants", "préservatif"))
     girl["night_booth"] = booth_index
-    girl["work_xp"] += 1
     _night_log(night, "%s rejoint %s en cabine %d. La prestation dure 20 secondes." % (
         girl["name"], client["name"], booth_index + 1))
     return True
@@ -802,10 +888,12 @@ def tick_night(state, seconds=0.25, rng=None):
                 client["earn_tick"] -= UNITY_EARN_TICK_SECONDS
                 if girl["energy"] <= 0:
                     continue
-                pay = UNITY_BASE_EARNINGS[work["id"]]
+                pay = _unity_earnings_tick(state, girl, client, work, rng)
                 client["earnings"] += pay
                 night["gross"] += pay
                 night["earnings_by_girl"][girl["id"]] = night["earnings_by_girl"].get(girl["id"], 0) + pay
+                if _unity_skill_gain(girl, work, rng):
+                    _unity_happiness_gain(state, girl, client, work)
                 maid_level = int(state.get("upgrades", {}).get("maid", 0))
                 energy_loss = UNITY_ENERGY_LOSS_PER_EARN_TICK * (
                     1.0 - UNITY_MAID_ENERGY_LOSS_REDUCTION * maid_level)

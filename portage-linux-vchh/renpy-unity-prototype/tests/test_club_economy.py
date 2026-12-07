@@ -30,6 +30,11 @@ from club_economy import (
     POLICIES,
     _accepts_performance,
     _can_do_performance,
+    _unity_client_type,
+    _unity_earnings_tick,
+    _unity_happiness_gain,
+    _unity_skill_gain,
+    WORK_TYPES,
     work_all,
     available_night_help,
 )
@@ -136,6 +141,56 @@ class ClubEconomyTests(unittest.TestCase):
         tick_night(self.state, UNITY_BOOTH_SECONDS, rng)
         self.assertIsNone(self.state["night"]["booths"][0]["client"])
         self.assertGreaterEqual(self.state["night"]["missed"], 1)
+
+    def test_unity_client_type_defaults_to_uniform_value_binned_by_thirty(self):
+        class FixedRange:
+            def __init__(self, value):
+                self.value = value
+
+            def uniform(self, low, high):
+                self.asserted_range = (low, high)
+                return self.value
+
+        low_roll = FixedRange(0.0)
+        self.assertEqual(_unity_client_type(self.state, low_roll), 0)
+        self.assertEqual(low_roll.asserted_range, (0.0, 60.0))
+        self.assertEqual(_unity_client_type(self.state, FixedRange(59.9)), 1)
+
+    def test_unity_earnings_tick_uses_client_type_and_girl_stats(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"client_type": 0, "client_group": 0, "happiness": 30.0}
+        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 8)
+        self.state["policies"].extend(("dance_closer", "dance_topless"))
+        # Policy-to-income increments remain unassigned pending the exact IL crosswalk.
+        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 8)
+        girl["power"] = 25
+        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 16)
+
+    def test_unity_happiness_gain_uses_skill_popularity_and_policy_multiplier(self):
+        girl = self.state["staff"][0]
+        client = {"client_group": 0, "happiness": 40.0}
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        gain = _unity_happiness_gain(self.state, girl, client, work)
+        self.assertAlmostEqual(gain, 1.28)
+        self.assertAlmostEqual(client["happiness"], 41.28)
+
+    def test_unity_happiness_increases_only_when_stat_roll_succeeds(self):
+        class HighRoll:
+            @staticmethod
+            def randrange(start, stop):
+                return 99
+
+        girl = self.state["staff"][0]
+        client = {"client_group": 0, "happiness": 40.0}
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        girl["power"] = 0
+        self.assertTrue(_unity_skill_gain(girl, work, HighRoll()))
+        girl["power"] = 1
+        self.assertFalse(_unity_skill_gain(girl, work, HighRoll()))
+        before = client["happiness"]
+        _unity_happiness_gain(self.state, girl, client, work)
+        self.assertGreater(client["happiness"], before)
 
     def test_maid_upgrade_reduces_energy_loss_per_unity_earning_tick(self):
         girl = self.state["staff"][0]
