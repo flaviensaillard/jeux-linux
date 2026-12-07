@@ -11,7 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.20")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.21")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -1271,17 +1271,18 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                     _instance.Logger.LogWarning("Fichier vidéo galerie introuvable : " + path);
                 return;
             }
-            // Unity's VideoPlayer in this game expects the absolute filesystem
-            // path on Linux; file:// URLs stopped playback in the 1.7.9 test.
-            __0 = Path.GetFullPath(path);
+            // GStreamer playbin needs a file URI, not a bare filesystem path.
+            // Uri.AbsoluteUri also escapes spaces and accented girlpack names.
+            string absolutePath = Path.GetFullPath(path);
+            __0 = new Uri(absolutePath).AbsoluteUri;
             if (__instance != null)
             {
                 _lastVideoPlayer = __instance;
                 VideoPlayerSelection selection = VideoSelections.GetValue(__instance, delegate(object ignored) { return new VideoPlayerSelection(); });
-                selection.Path = __0;
+                selection.Path = absolutePath;
             }
-            if (_instance != null && LoggedGalleryMediaPaths.Add("video:" + path))
-                _instance.Logger.LogInfo("Vidéo galerie locale : " + path);
+            if (_instance != null && LoggedGalleryMediaPaths.Add("video:" + absolutePath))
+                _instance.Logger.LogInfo("URI vidéo locale transmise à Unity : " + __0);
         }
         catch (Exception e)
         {
