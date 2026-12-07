@@ -36,6 +36,14 @@ Ce que fait le script :
        - Lancer_VenusClub_Linux_Vanilla.sh  (jeu natif original, sans extension)
        - Lancer_VenusClub_Linux_FR.sh       (jeu natif + traduction FR, si activée)
 
+Conversion en lot des vidéos MP4 vers WebM VP8/Vorbis :
+  bash ./convert-girlpack-webm-linux.sh "$HOME/Téléchargements/VenusClub-Linux"
+Le script traite les MP4 sous Girlpacks/, valide chaque WebM puis supprime le MP4
+source uniquement si la conversion et le décodage complet réussissent. Les fichiers
+en échec restent en place. Vous avez indiqué avoir une copie des MP4 : vérifiez
+qu'elle est bien sauvegardée avant de lancer cette opération destructive. Un journal
+horodaté est conservé dans le dossier du jeu.
+
 L'extension est installée depuis `venusclub-health-addon/release/VenusClubHealth.dll`.
 Pour l'ajouter à un portage Linux déjà créé, utilisez :
   ./venusclub-health-addon/installer-sante-famille.sh "$HOME/Téléchargements/VenusClub-Linux"

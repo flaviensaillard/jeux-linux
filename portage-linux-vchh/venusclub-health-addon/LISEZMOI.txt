@@ -104,12 +104,12 @@ WebM ou un autre format, installe FFmpeg :
   sudo apt install ffmpeg
 Le jeu tente d'abord le fichier original; si le décodeur le refuse, le plugin
 convertit en arrière-plan et relance la lecture. Pour préparer à l'avance les
-copies MP4 H.264/AAC de tous les formats courants trouvés dans les girlpacks
-(optionnel; les originaux sont conservés) :
+conversion en lot des MP4 des girlpacks en WebM VP8/Vorbis :
   ../convert-girlpack-webm-linux.sh /chemin/vers/VenusClub-Linux
-Les copies portent le suffixe `.vchh.mp4`. La compatibilité concerne les vidéos
-que FFmpeg peut décoder; aucun lecteur ne peut réparer un fichier corrompu ou un
-codec absent de FFmpeg.
+Le script valide chaque WebM par ffprobe puis le décode entièrement avant de
+supprimer le MP4 correspondant. Un MP4 en échec, temporaire ou illisible reste
+en place. Faites une copie de sauvegarde des MP4 avant la conversion; le script
+ne peut pas réparer un fichier source corrompu.
 
 Le SDK .NET 8 est requis uniquement pour une compilation locale. Sous Linux
 Mint, les scripts Bash et le lanceur Linux s'utilisent comme sur Ubuntu; entoure
