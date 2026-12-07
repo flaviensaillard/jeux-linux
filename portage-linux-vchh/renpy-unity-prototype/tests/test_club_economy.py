@@ -5,7 +5,9 @@ from club_economy import (
     available_work_types,
     buy_policy,
     buy_upgrade,
+    booth_specialty_label,
     capacity,
+    cycle_booth_specialty,
     new_game_state,
     next_upgrade_cost,
     recruit,
@@ -96,6 +98,24 @@ class ClubEconomyTests(unittest.TestCase):
             "money": 0, "influence": 0, "connections": 2})
         self.assertEqual(next_upgrade_cost(self.state, "modular_booths"), {
             "money": 4000, "influence": 0, "connections": 0})
+
+    def test_modular_booth_specialty_cycles_and_overrides_random_act_selection(self):
+        class MaxRange:
+            def randrange(self, start, stop):
+                return stop - 1
+
+        self.assertFalse(cycle_booth_specialty(self.state, 0))
+        self.state["upgrades"]["modular_booths"] = 1
+        self.assertTrue(cycle_booth_specialty(self.state, 0))
+        self.assertEqual(booth_specialty_label(self.state, 0), "Danse")
+        self.assertEqual(_unity_favorite_sex_act(self.state, MaxRange(), 0)["id"], "dance")
+        self.assertTrue(cycle_booth_specialty(self.state, 0))
+        self.assertEqual(booth_specialty_label(self.state, 0), "Pose")
+        self.assertEqual(_unity_favorite_sex_act(self.state, MaxRange(), 0)["id"], "pose")
+        self.assertFalse(cycle_booth_specialty(self.state, 1))
+        for _ in range(5):
+            self.assertTrue(cycle_booth_specialty(self.state, 0))
+        self.assertEqual(booth_specialty_label(self.state, 0), "Automatique")
 
     def test_level_up_upgrade_matches_unity_costs_and_club_level_effect(self):
         self.assertEqual(next_upgrade_cost(self.state, "level_up"), {

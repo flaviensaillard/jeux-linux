@@ -210,6 +210,7 @@ def new_game_state():
         "staff": staff,
         "candidates": candidates,
         "upgrades": {item["id"]: 0 for item in UPGRADES},
+        "booth_specialties": [0] * 6,
         "policies": ["dance"],
         "investment_levels": {},
         "lessons_used": 0,
@@ -840,8 +841,33 @@ def _unity_reputation_gain(state, girl, client, work):
     return float(client.get("happiness", 0)) * multiplier
 
 
-def _unity_favorite_sex_act(state, rng):
-    """Reproduce Client.FavoriteSexAct room/policy gates and enum range."""
+def booth_specialty_label(state, booth_index):
+    specialties = state.get("booth_specialties", ())
+    specialty = int(specialties[booth_index]) if booth_index < len(specialties) else 0
+    return "Automatique" if specialty == 0 else WORK_LABELS[WORK_TYPES[specialty - 1]["id"]]
+
+
+def cycle_booth_specialty(state, booth_index):
+    """Cycle a modular booth through Work.NONE and the six Unity Work values."""
+    modular_level = int(state.get("upgrades", {}).get("modular_booths", 0))
+    if booth_index < 0 or booth_index >= min(6, modular_level):
+        state["last_message"] = "Cette cabine n’est pas encore modulaire."
+        return False
+    specialties = state.setdefault("booth_specialties", [0] * 6)
+    while len(specialties) < 6:
+        specialties.append(0)
+    specialties[booth_index] = (int(specialties[booth_index]) + 1) % (len(WORK_TYPES) + 1)
+    state["last_message"] = "Cabine %d : spécialité %s." % (
+        booth_index + 1, booth_specialty_label(state, booth_index))
+    return True
+
+
+def _unity_favorite_sex_act(state, rng, booth_index=None):
+    """Reproduce booth specialty override and Client.FavoriteSexAct range."""
+    if booth_index is not None:
+        specialties = state.get("booth_specialties", ())
+        if 0 <= booth_index < len(specialties) and int(specialties[booth_index]) != 0:
+            return WORK_TYPES[int(specialties[booth_index]) - 1]
     room_level = int(state.get("upgrades", {}).get("performance_rooms", 0))
     policy_ids = set(state.get("policies", ()))
     max_act = 1  # Unity returns Work.DANCE when no room/policy gate is eligible.
@@ -861,7 +887,7 @@ def _spawn_night_client(state, rng):
     if free_booth is None:
         return False
     client_type = _unity_client_type(state, rng)
-    work = _unity_favorite_sex_act(state, rng)
+    work = _unity_favorite_sex_act(state, rng, free_booth)
     night["arrivals"] += 1
     dialogue = {
         "dance": "Bonsoir… j'aimerais commencer par une danse.",

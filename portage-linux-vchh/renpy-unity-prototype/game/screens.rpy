@@ -329,6 +329,8 @@ screen service_screen():
                                     add "images/unity-ui/icon_day.png" xsize 29 ysize 29 fit "contain"
                                     text "EN ATTENTE D'UN CLIENT" size 11 color "#ffffff"
                                     text "Prochaine arrivée dans [int(night['spawn_in'])] s" size 10 color "#e7d9ec"
+                                    if index < game_state["upgrades"].get("modular_booths", 0):
+                                        textbutton "SPÉCIALITÉ : [economy.booth_specialty_label(game_state, index)]" style "prototype_button_compact" action Function(economy.cycle_booth_specialty, game_state, index)
                                 elif client["girl_id"] and assigned_girl:
                                     hbox:
                                         spacing 5
