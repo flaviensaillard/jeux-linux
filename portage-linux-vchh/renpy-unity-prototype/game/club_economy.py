@@ -1,9 +1,10 @@
 """Small, testable club-management simulation used by the Ren'Py prototype.
 
-Rules are reconstructed from Assembly-CSharp.dll and Unity's Improvement/Policy
-TextAssets. Core booth payout and policy modifiers are reconstructed from IL;
-optional systems absent from this prototype (crime services, costumes, investor
-synergies) are omitted, while unsourced daily salary constants remain approximate.
+Rules are reconstructed from Assembly-CSharp.dll and Unity TextAssets. Core booth
+payout and policy modifiers are reconstructed from IL. Wardrobe prices, purchase,
+upgrade, equipping, and reputation-costume effects are modeled; other costume
+bonuses and crime/investor systems remain incomplete. Unsourced daily salary
+constants remain approximate.
 """
 from __future__ import annotations
 
@@ -46,6 +47,20 @@ UPGRADES = [
     {"id": "modular_booths", "name": "Cabines modulaires", "desc": "Débloque le choix des spécialités des cabines.", "money": [4000, 8000, 12000, 16000, 20000, 30000], "influence": [0, 10, 20, 30, 40, 60], "connections": [0, 0, 0, 3, 7, 10], "max": 6},
 ]
 UPGRADE_BY_ID = {item["id"]: item for item in UPGRADES}
+
+# All nine club costumes, including their cost arrays, come from Unity's Costume TextAssets.
+COSTUMES = [
+    {"name": "All increase", "sub_names": ["Sexy", "Topless", "Naked"], "desc": "Does everything the other costumes do.", "money": [10000, 20000, 30000], "influence": [10, 20, 50], "connections": [0, 2, 5]},
+    {"name": "Interaction duration decrease", "sub_names": ["Platformer Costume", "Speedrunner Costume", "Degenerate Catgirl"], "desc": "Decreases the duration of interactions in the booth.", "money": [4000, 8000, 12000], "influence": [0, 0, 0], "connections": [0, 0, 0]},
+    {"name": "Reputation increase", "sub_names": ["Swimsuit", "Bikini", "Wet shirts"], "desc": "Increases the rep, inf, and con gained from a satisfied customer.", "money": [4000, 8000, 12000], "influence": [0, 0, 0], "connections": [0, 0, 0]},
+    {"name": "Interaction duration increase", "sub_names": ["Lingerie", "Corset", "Burlesque"], "desc": "Increases the duration of interactions in the booth.", "money": [4000, 8000, 12000], "influence": [0, 0, 0], "connections": [0, 0, 0]},
+    {"name": "Energy lost decrease", "sub_names": ["Stewardess", "Pilot", "Soldier"], "desc": "Decreases energy lost.", "money": [4000, 8000, 12000], "influence": [0, 0, 10], "connections": [0, 0, 0]},
+    {"name": "Helps increase", "sub_names": ["Leotard", "Latex", "Ropes"], "desc": "Increases the effect of bringing gifts to the client.", "money": [4000, 8000, 12000], "influence": [0, 10, 10], "connections": [0, 0, 2]},
+    {"name": "Event chance increase", "sub_names": ["Nun", "Angel", "Goddess"], "desc": "Increases chances of events and internet-based self training.", "money": [4000, 8000, 12000], "influence": [0, 0, 0], "connections": [0, 0, 0]},
+    {"name": "Skill gain increase", "sub_names": ["Schoolgirl", "Cheerleader", "Teacher"], "desc": "Increases skill gains during work.", "money": [4000, 8000, 12000], "influence": [0, 0, 0], "connections": [0, 0, 0]},
+    {"name": "Earnings increase", "sub_names": ["Dirndl", "Bunny", "Cosplay"], "desc": "Increases earnings for working.", "money": [4000, 8000, 12000], "influence": [0, 10, 10], "connections": [0, 0, 3]},
+]
+COSTUME_BY_NAME = {item["name"]: item for item in COSTUMES}
 
 # Policy TextAssets drive thresholds and prerequisites; the booth reuses their
 # exact act flags while keeping the prototype's six grouped work categories.
@@ -211,6 +226,9 @@ def new_game_state():
         "candidates": candidates,
         "upgrades": {item["id"]: 0 for item in UPGRADES},
         "booth_specialties": [0] * 6,
+        "costumes_owned": {},
+        "currently_used_costume": None,
+        "currently_used_costume_level": -1,
         "policies": ["dance"],
         "investment_levels": {},
         "lessons_used": 0,
@@ -829,7 +847,8 @@ def _unity_reputation_gain(state, girl, client, work):
         state, UNITY_REPUTATION_INVESTMENT_TYPE)
     costume = state.get("currently_used_costume") or {}
     costume_name = costume.get("name") if isinstance(costume, dict) else costume
-    costume_level = int(costume.get("currentLevel", 0)) if isinstance(costume, dict) else 0
+    costume_level = (int(costume.get("currentLevel", -1)) if isinstance(costume, dict)
+                     else int(state.get("currently_used_costume_level", -1)))
     costume_effects = UNITY_REPUTATION_COSTUME_MULTIPLIERS.get(costume_name, ())
     if 0 <= costume_level < len(costume_effects):
         multiplier *= costume_effects[costume_level]
@@ -845,6 +864,40 @@ def booth_specialty_label(state, booth_index):
     specialties = state.get("booth_specialties", ())
     specialty = int(specialties[booth_index]) if booth_index < len(specialties) else 0
     return "Automatique" if specialty == 0 else WORK_LABELS[WORK_TYPES[specialty - 1]["id"]]
+
+
+def costume_next_cost(state, costume_name):
+    """Return the next Unity wardrobe purchase/upgrade cost, or None at max level."""
+    costume = COSTUME_BY_NAME[costume_name]
+    level = state["costumes_owned"].get(costume_name, 0)
+    if level >= len(costume["money"]):
+        return None
+    return {key: costume[key][level] for key in ("money", "influence", "connections")}
+
+
+def buy_or_upgrade_costume(state, costume_name):
+    """Buy a costume or upgrade its current level after checking all currencies."""
+    cost = costume_next_cost(state, costume_name)
+    if cost is None:
+        return False
+    if any(state.get(currency, 0) < amount for currency, amount in cost.items()):
+        return False
+    for currency, amount in cost.items():
+        state[currency] -= amount
+    state["costumes_owned"][costume_name] = state["costumes_owned"].get(costume_name, 0) + 1
+    if state.get("currently_used_costume") == costume_name:
+        state["currently_used_costume_level"] = state["costumes_owned"][costume_name] - 1
+    return True
+
+
+def equip_costume(state, costume_name):
+    """Unity allows equipping only an owned costume; level is its purchased level."""
+    level = state["costumes_owned"].get(costume_name, 0)
+    if level <= 0:
+        return False
+    state["currently_used_costume"] = costume_name
+    state["currently_used_costume_level"] = level - 1
+    return True
 
 
 def cycle_booth_specialty(state, booth_index):

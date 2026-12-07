@@ -7,6 +7,10 @@ from club_economy import (
     buy_upgrade,
     booth_specialty_label,
     capacity,
+    COSTUMES,
+    costume_next_cost,
+    buy_or_upgrade_costume,
+    equip_costume,
     cycle_booth_specialty,
     new_game_state,
     next_upgrade_cost,
@@ -59,6 +63,45 @@ class ClubEconomyTests(unittest.TestCase):
 
     def test_catalog_only_contains_adult_characters(self):
         self.assertTrue(all(girl["age"] >= 18 for girl in self.state["staff"] + self.state["candidates"]))
+
+    def test_costume_catalog_matches_unity_prices_and_nine_entries(self):
+        self.assertEqual(len(COSTUMES), 9)
+        self.assertEqual(costume_next_cost(self.state, "All increase"), {
+            "money": 10000, "influence": 10, "connections": 0})
+        self.assertEqual(costume_next_cost(self.state, "Energy lost decrease"), {
+            "money": 4000, "influence": 0, "connections": 0})
+        self.assertEqual(costume_next_cost(self.state, "Helps increase"), {
+            "money": 4000, "influence": 0, "connections": 0})
+        self.assertEqual(costume_next_cost(self.state, "Earnings increase"), {
+            "money": 4000, "influence": 0, "connections": 0})
+
+    def test_costume_purchase_upgrade_and_equipping_follow_unity_state(self):
+        self.assertFalse(equip_costume(self.state, "All increase"))
+        self.assertFalse(buy_or_upgrade_costume(self.state, "All increase"))
+        self.state.update(money=100000, influence=100, connections=20)
+        self.assertTrue(buy_or_upgrade_costume(self.state, "All increase"))
+        self.assertEqual(self.state["costumes_owned"]["All increase"], 1)
+        self.assertTrue(equip_costume(self.state, "All increase"))
+        self.assertEqual(self.state["currently_used_costume"], "All increase")
+        self.assertEqual(self.state["currently_used_costume_level"], 0)
+        self.assertTrue(buy_or_upgrade_costume(self.state, "All increase"))
+        self.assertEqual(self.state["costumes_owned"]["All increase"], 2)
+        self.assertEqual(self.state["currently_used_costume_level"], 1)
+        self.assertEqual(costume_next_cost(self.state, "All increase"), {
+            "money": 30000, "influence": 50, "connections": 5})
+        self.assertTrue(buy_or_upgrade_costume(self.state, "All increase"))
+        self.assertIsNone(costume_next_cost(self.state, "All increase"))
+        self.assertFalse(buy_or_upgrade_costume(self.state, "All increase"))
+        self.assertFalse(equip_costume(self.state, "Reputation increase"))
+
+    def test_equipping_an_owned_costume_replaces_current_costume(self):
+        self.state.update(money=50000, influence=20, connections=10)
+        self.assertTrue(buy_or_upgrade_costume(self.state, "Reputation increase"))
+        self.assertTrue(equip_costume(self.state, "Reputation increase"))
+        self.assertTrue(buy_or_upgrade_costume(self.state, "Earnings increase"))
+        self.assertTrue(equip_costume(self.state, "Earnings increase"))
+        self.assertEqual(self.state["currently_used_costume"], "Earnings increase")
+        self.assertEqual(self.state["currently_used_costume_level"], 0)
 
     def test_capacity_limits_work_assignments(self):
         self.assertEqual(capacity(self.state), 2)
@@ -330,6 +373,15 @@ class ClubEconomyTests(unittest.TestCase):
         # IL float array is 1.1/1.2/1.3, while the TextAsset description claims
         # 1.2/1.4/1.6; use the runtime array until that contradiction is resolved.
         self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), baseline * 1.3)
+
+    def test_unity_reputation_reads_equipped_costume_name_and_zero_based_level(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"happiness": 100.0}
+        baseline = _unity_reputation_gain(self.state, girl, client, work)
+        self.state["currently_used_costume"] = "Reputation increase"
+        self.state["currently_used_costume_level"] = 0
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), baseline * 1.5)
 
     def test_unity_reputation_foreplay_uses_il_selector_zero_not_money_selector_two(self):
         girl = self.state["staff"][0]

@@ -753,29 +753,49 @@ screen office_screen():
 screen gallery_screen():
     modal True
     add "images/unity-ui/bg_lounge.png" xysize (1280, 720)
-    add Solid("#08030b55")
+    add Solid("#08030b88")
     frame:
-        xalign 0.5
-        yalign 0.52
-        xsize 1050
-        ysize 545
+        xpos 32
+        ypos 34
+        xsize 1216
+        ysize 652
         background Solid("#21162bef")
         vbox:
-            spacing 10
-            text "GALERIE DE L'ÉQUIPE" size 32 bold True color "#ffe2f7" xalign 0.5
+            spacing 8
+            text "GARDE-ROBE" size 30 bold True color "#ffe2f7" xalign 0.5
+            text "ARGENT [game_state['money']] $  •  INFLUENCE [game_state['influence']]  •  CONNEXIONS [game_state['connections']]" size 15 bold True color "#ffffff" xalign 0.5
+            text "Choisis une tenue pour voir ses paliers. Une tenue équipée conserve son niveau lors des améliorations." size 14 color "#eeeeee"
             viewport:
-                ysize 445
+                ysize 552
                 scrollbars "vertical"
                 mousewheel True
-                grid 4 2:
-                    spacing 16
-                    for girl in game_state["staff"]:
+                vbox:
+                    spacing 7
+                    for costume in economy.COSTUMES:
+                        $ costume_name = costume["name"]
+                        $ owned_level = game_state["costumes_owned"].get(costume_name, 0)
+                        $ next_cost = economy.costume_next_cost(game_state, costume_name)
+                        $ equipped = game_state.get("currently_used_costume") == costume_name
                         frame:
-                            xsize 235
-                            ysize 200
+                            xfill True
+                            ysize 94
                             background Frame("images/unity-ui/planning_panel.png", 28, 18)
-                            vbox:
-                                spacing 5
-                                add girl["portrait"] xsize 205 ysize 150 fit "contain" xalign 0.5
-                                text "[girl['name']]" size 17 color "#ffffff" xalign 0.5
+                            hbox:
+                                xfill True
+                                spacing 12
+                                vbox:
+                                    xsize 730
+                                    yalign 0.5
+                                    text costume_name size 19 bold True color "#ffffff"
+                                    text costume["desc"] size 13 color "#eeeeee"
+                                    text "Palier [owned_level] / 3" + (" • PROCHAIN : " + costume["sub_names"][owned_level] if next_cost else " • MAXIMUM ATTEINT") size 13 color "#ffe2f7"
+                                if next_cost:
+                                    vbox:
+                                        xsize 205
+                                        yalign 0.5
+                                        text "[next_cost['money']] $  •  [next_cost['influence']] influence  •  [next_cost['connections']] connexions" size 12 color "#ffffff"
+                                        $ can_afford = all(game_state.get(currency, 0) >= amount for currency, amount in next_cost.items())
+                                        textbutton ("AMÉLIORER" if owned_level else "ACHETER") style ("prototype_button_green" if can_afford else "prototype_button_silver") action Confirm("Confirmer l'achat / l'amélioration de « [costume_name] » ?", Function(economy.buy_or_upgrade_costume, game_state, costume_name)) sensitive can_afford
+                                if owned_level:
+                                    textbutton ("ÉQUIPÉ" if equipped else "ÉQUIPER") style ("prototype_button_blue" if not equipped else "prototype_button_silver") action Function(economy.equip_costume, game_state, costume_name) sensitive not equipped
             textbutton "RETOUR" style "prototype_button_pink" action Return() xalign 0.5
