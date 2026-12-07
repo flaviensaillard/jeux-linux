@@ -137,6 +137,18 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertIsNone(self.state["night"]["booths"][0]["client"])
         self.assertGreaterEqual(self.state["night"]["missed"], 1)
 
+    def test_maid_upgrade_reduces_energy_loss_per_unity_earning_tick(self):
+        girl = self.state["staff"][0]
+        girl["working"] = True
+        self.state["upgrades"]["maid"] = 1
+        rng = random.Random(12)
+        self.assertTrue(start_night(self.state, rng))
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, rng)
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0, rng))
+        before = girl["energy"]
+        tick_night(self.state, 1.0, rng)
+        self.assertAlmostEqual(girl["energy"], before - 0.95)
+
     def test_night_assignment_respects_unity_policy_category_gate(self):
         girl = self.state["staff"][0]
         girl["working"] = True
@@ -223,9 +235,15 @@ class ClubEconomyTests(unittest.TestCase):
         client = self.state["night"]["booths"][0]["client"]
         self.assertGreaterEqual(client["happiness"], UNITY_CLIENT_HAPPINESS_MIN)
         self.assertLessEqual(client["happiness"], UNITY_CLIENT_HAPPINESS_MAX)
-        self.assertTrue(assign_night_girl(self.state, self.state["staff"][0]["id"], 0))
+        girl = self.state["staff"][0]
+        energy_before = girl["energy"]
+        openness_before = girl["openness"]
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0))
         self.assertEqual(self.state["night"]["booths"][0]["client"]["session_left"], 20.0)
-        tick_night(self.state, 20.0, random.Random(7))
+        tick_night(self.state, 1.0, random.Random(7))
+        self.assertEqual(girl["energy"], energy_before - 1.0)
+        self.assertEqual(girl["openness"], openness_before + 0.5)
+        tick_night(self.state, 19.0, random.Random(7))
         self.assertEqual(self.state["night"]["served"], 1)
         self.assertEqual(self.state["night"]["booths"][0]["client"], None)
         self.state["night"]["paused"] = True

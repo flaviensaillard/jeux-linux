@@ -515,6 +515,9 @@ UNITY_CLIENT_HAPPINESS_MAX = 60.0
 UNITY_HELP_HAPPINESS_BOOST = 20.0
 UNITY_WRONG_HELP_HAPPINESS_LOSS = 20.0
 UNITY_EARN_TICK_SECONDS = 1.0
+UNITY_ENERGY_LOSS_PER_EARN_TICK = 1.0
+UNITY_MAID_ENERGY_LOSS_REDUCTION = 0.05
+UNITY_OPENNESS_GAIN_PER_EARN_TICK = 0.5
 UNITY_BASE_EARNINGS = {
     "dance": 12, "pose": 13, "foreplay": 14,
     "oral": 15, "sex": 16, "group": 17,
@@ -803,8 +806,11 @@ def tick_night(state, seconds=0.25, rng=None):
                 client["earnings"] += pay
                 night["gross"] += pay
                 night["earnings_by_girl"][girl["id"]] = night["earnings_by_girl"].get(girl["id"], 0) + pay
-                girl["energy"] = max(0, girl["energy"] - 1)
-                girl["openness"] = min(100, girl["openness"] + 0.07)
+                maid_level = int(state.get("upgrades", {}).get("maid", 0))
+                energy_loss = UNITY_ENERGY_LOSS_PER_EARN_TICK * (
+                    1.0 - UNITY_MAID_ENERGY_LOSS_REDUCTION * maid_level)
+                girl["energy"] = max(0.0, girl["energy"] - energy_loss)
+                girl["openness"] = min(100.0, girl["openness"] + UNITY_OPENNESS_GAIN_PER_EARN_TICK)
             if client["session_left"] <= 1e-8:
                 _complete_night_session(state, booth["booth_index"], rng)
         # Unity only advances/generates when a booth is free. If full, the
