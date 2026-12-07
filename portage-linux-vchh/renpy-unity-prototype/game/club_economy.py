@@ -19,18 +19,6 @@ WORK_TYPES = [
     {"id": "group", "label": "Groupe", "skill": "group", "category": "group"},
 ]
 WORK_LABELS = {item["id"]: item["label"] for item in WORK_TYPES}
-POLICY_WORK_CATEGORY = {
-    "dance": "dance", "dance_closer": "dance", "dance_topless": "dance",
-    "pose_naked": "pose", "solo_fingering": "pose", "toys_masturbation": "pose",
-    "handjob": "foreplay", "body_cumshot": "foreplay", "footjob": "foreplay",
-    "titsjob": "foreplay", "tits_cumshot": "foreplay",
-    "blowjob": "oral", "facial": "oral", "deepthroat": "oral",
-    "facefuck": "oral", "swallow": "oral",
-    "facing_vaginal": "sex", "back_vaginal": "sex", "creampie": "sex", "anal": "sex",
-    "threesome": "group", "anal_creampie": "group", "foursome": "group",
-    "threesome_finish": "group", "orgy": "group", "group_finish": "group",
-}
-
 # Catalog prices and levels are read from the existing Unity Improvement TextAssets.
 UPGRADES = [
     {"id": "new_booths", "name": "Nouvelles cabines", "desc": "+1 cabine active par niveau.", "money": [500, 2000, 5000, 10000], "max": 4},
@@ -54,41 +42,81 @@ UPGRADES = [
 ]
 UPGRADE_BY_ID = {item["id"]: item for item in UPGRADES}
 
-# 26 policies mirror the existing Ren'Py catalog; openness is the Unity gate
-# confirmed for CanDoPerformance / AcceptsPerformance. Performing specific acts
-# is aggregated into six work specialities for this lightweight management loop.
+# Policy TextAssets drive thresholds and prerequisites; the booth reuses their
+# exact act flags while keeping the prototype's six grouped work categories.
 POLICIES = [
-    {"id": "dance", "name": "Danse standard", "desc": "Autorise les danses classiques en cabine.", "money": 0, "openness": 0, "category": "dance"},
-    {"id": "dance_closer", "name": "Danse rapprochée", "desc": "Autorise les danses très proches.", "money": 1000, "openness": 6, "category": "dance"},
-    {"id": "dance_topless", "name": "Danse seins nus", "desc": "Autorise la danse topless.", "money": 2000, "openness": 11, "category": "dance"},
-    {"id": "pose_naked", "name": "Pose nue", "desc": "Autorise les poses intégralement nues.", "money": 2000, "openness": 17, "category": "pose"},
-    {"id": "solo_fingering", "name": "Caresse solo", "desc": "Autorise les caresses intimes en solo.", "money": 3000, "openness": 22, "category": "pose"},
-    {"id": "toys_masturbation", "name": "Accessoires / jouets", "desc": "Autorise l'utilisation de jouets intimes.", "money": 4000, "openness": 28, "category": "pose"},
-    {"id": "handjob", "name": "Stimulation manuelle", "desc": "Autorise les préliminaires manuels.", "money": 3000, "openness": 33, "category": "foreplay"},
-    {"id": "body_cumshot", "name": "Finition corps", "desc": "Débloque la finition sur le corps.", "money": 4000, "openness": 33, "category": "foreplay"},
-    {"id": "footjob", "name": "Stimulation avec les pieds", "desc": "Autorise les préliminaires avec les pieds.", "money": 4000, "openness": 39, "category": "foreplay"},
-    {"id": "titsjob", "name": "Stimulation avec les seins", "desc": "Autorise les préliminaires avec la poitrine.", "money": 5000, "openness": 44, "category": "foreplay"},
-    {"id": "tits_cumshot", "name": "Finition poitrine", "desc": "Débloque la finition poitrine.", "money": 4000, "openness": 44, "category": "foreplay"},
-    {"id": "blowjob", "name": "Oral (fellation)", "desc": "Autorise les prestations orales.", "money": 4000, "openness": 50, "category": "oral"},
-    {"id": "facial", "name": "Finition visage", "desc": "Débloque la finition faciale.", "money": 3000, "openness": 50, "category": "oral"},
-    {"id": "deepthroat", "name": "Gorge profonde", "desc": "Autorise les prestations orales intenses.", "money": 5000, "openness": 55, "category": "oral"},
-    {"id": "facefuck", "name": "Oral rythmé", "desc": "Autorise la variante orale dynamique.", "money": 6000, "openness": 61, "category": "oral"},
-    {"id": "swallow", "name": "Finition orale", "desc": "Débloque la finition orale complète.", "money": 4000, "openness": 61, "category": "oral"},
-    {"id": "facing_vaginal", "name": "Vaginal (face à face)", "desc": "Autorise les rapports de face.", "money": 5000, "openness": 66, "category": "sex"},
-    {"id": "back_vaginal", "name": "Vaginal (de dos)", "desc": "Autorise les rapports de dos.", "money": 6000, "openness": 72, "category": "sex"},
-    {"id": "creampie", "name": "Finition interne", "desc": "Débloque la finition interne.", "money": 5000, "openness": 72, "category": "sex"},
-    {"id": "anal", "name": "Anal", "desc": "Autorise les prestations anales.", "money": 6000, "openness": 77, "category": "sex"},
-    {"id": "threesome", "name": "Trio", "desc": "Autorise les prestations en trio.", "money": 6000, "openness": 83, "category": "group"},
-    {"id": "anal_creampie", "name": "Finition anale interne", "desc": "Débloque la finition anale interne.", "money": 6000, "openness": 83, "category": "group"},
-    {"id": "foursome", "name": "Quatuor", "desc": "Autorise les séances VIP à quatre.", "money": 7000, "openness": 89, "category": "group"},
-    {"id": "threesome_finish", "name": "Finition double", "desc": "Débloque la finition spéciale trio.", "money": 7000, "openness": 89, "category": "group"},
-    {"id": "orgy", "name": "Orgie VIP", "desc": "Autorise les événements de groupe.", "money": 8000, "openness": 94, "category": "group"},
-    {"id": "group_finish", "name": "Finition groupe", "desc": "Débloque la finition de groupe.", "money": 15000, "openness": 94, "category": "group"},
+    {"id": "dance", "name": "Danse standard", "desc": "Autorise les danses classiques en cabine.", "money": 0, "openness": 0.0, "category": "dance"},
+    {"id": "dance_closer", "name": "Danse rapprochée", "desc": "Autorise les danses très proches.", "money": 1000, "openness": 5.5, "category": "dance"},
+    {"id": "dance_topless", "name": "Danse seins nus", "desc": "Autorise la danse topless.", "money": 2000, "openness": 11.0, "category": "dance"},
+    {"id": "pose_naked", "name": "Pose nue", "desc": "Autorise les poses intégralement nues.", "money": 2000, "openness": 16.600000381469727, "category": "pose"},
+    {"id": "solo_fingering", "name": "Caresse solo", "desc": "Autorise les caresses intimes en solo.", "money": 3000, "openness": 22.100000381469727, "category": "pose"},
+    {"id": "toys_masturbation", "name": "Accessoires / jouets", "desc": "Autorise l'utilisation de jouets intimes.", "money": 4000, "openness": 27.600000381469727, "category": "pose"},
+    {"id": "handjob", "name": "Stimulation manuelle", "desc": "Autorise les préliminaires manuels.", "money": 3000, "openness": 33.20000076293945, "category": "foreplay"},
+    {"id": "body_cumshot", "name": "Finition corps", "desc": "Débloque la finition sur le corps.", "money": 4000, "openness": 33.20000076293945, "category": "foreplay"},
+    {"id": "footjob", "name": "Stimulation avec les pieds", "desc": "Autorise les préliminaires avec les pieds.", "money": 4000, "openness": 38.70000076293945, "category": "foreplay"},
+    {"id": "titsjob", "name": "Stimulation avec les seins", "desc": "Autorise les préliminaires avec la poitrine.", "money": 5000, "openness": 44.20000076293945, "category": "foreplay"},
+    {"id": "tits_cumshot", "name": "Finition poitrine", "desc": "Débloque la finition poitrine.", "money": 4000, "openness": 44.20000076293945, "category": "foreplay"},
+    {"id": "blowjob", "name": "Oral (fellation)", "desc": "Autorise les prestations orales.", "money": 4000, "openness": 49.79999923706055, "category": "oral"},
+    {"id": "facial", "name": "Finition visage", "desc": "Débloque la finition faciale.", "money": 3000, "openness": 49.79999923706055, "category": "oral"},
+    {"id": "deepthroat", "name": "Gorge profonde", "desc": "Autorise les prestations orales intenses.", "money": 5000, "openness": 55.29999923706055, "category": "oral"},
+    {"id": "facefuck", "name": "Oral rythmé", "desc": "Autorise la variante orale dynamique.", "money": 6000, "openness": 60.79999923706055, "category": "oral"},
+    {"id": "swallow", "name": "Finition orale", "desc": "Débloque la finition orale complète.", "money": 4000, "openness": 60.79999923706055, "category": "oral"},
+    {"id": "facing_vaginal", "name": "Vaginal (face à face)", "desc": "Autorise les rapports de face.", "money": 5000, "openness": 66.4000015258789, "category": "sex"},
+    {"id": "back_vaginal", "name": "Vaginal (de dos)", "desc": "Autorise les rapports de dos.", "money": 6000, "openness": 71.9000015258789, "category": "sex"},
+    {"id": "creampie", "name": "Finition interne", "desc": "Débloque la finition interne.", "money": 5000, "openness": 71.9000015258789, "category": "sex"},
+    {"id": "anal", "name": "Anal", "desc": "Autorise les prestations anales.", "money": 6000, "openness": 77.4000015258789, "category": "sex"},
+    {"id": "threesome", "name": "Trio", "desc": "Autorise les prestations en trio.", "money": 6000, "openness": 83.0, "category": "group"},
+    {"id": "anal_creampie", "name": "Finition anale interne", "desc": "Débloque la finition anale interne.", "money": 6000, "openness": 83.0, "category": "group"},
+    {"id": "foursome", "name": "Quatuor", "desc": "Autorise les séances VIP à quatre.", "money": 7000, "openness": 88.5, "category": "group"},
+    {"id": "threesome_finish", "name": "Finition double", "desc": "Débloque la finition spéciale trio.", "money": 7000, "openness": 88.5, "category": "group"},
+    {"id": "orgy", "name": "Orgie VIP", "desc": "Autorise les événements de groupe.", "money": 8000, "openness": 94.0, "category": "group"},
+    {"id": "group_finish", "name": "Finition groupe", "desc": "Débloque la finition de groupe.", "money": 15000, "openness": 94.0, "category": "group"},
 ]
 POLICY_BY_ID = {item["id"]: item for item in POLICIES}
 
+# Unity Policy TextAssets predecessor chains; these are prerequisites, not just UI hints.
+UNITY_POLICY_PREDECESSORS = {
+    "dance": (), "dance_closer": ("dance",), "dance_topless": ("dance_closer",),
+    "pose_naked": ("dance_closer",),
+    "solo_fingering": ("pose_naked", "dance_topless"),
+    "toys_masturbation": ("solo_fingering",), "handjob": ("solo_fingering",),
+    "body_cumshot": ("handjob",), "footjob": ("handjob", "toys_masturbation"),
+    "titsjob": ("footjob",), "tits_cumshot": ("titsjob",),
+    "blowjob": ("footjob",), "facial": ("blowjob",),
+    "deepthroat": ("blowjob", "titsjob"), "facefuck": ("deepthroat",),
+    "swallow": ("facefuck",), "facing_vaginal": ("deepthroat",),
+    "back_vaginal": ("facing_vaginal", "facefuck"), "creampie": ("facing_vaginal",),
+    "anal": ("back_vaginal",), "threesome": ("back_vaginal",),
+    "anal_creampie": ("anal", "creampie"), "foursome": ("threesome", "anal"),
+    "threesome_finish": ("threesome",), "orgy": ("foursome",),
+    "group_finish": ("foursome", "threesome_finish"),
+}
 
-def _girl(gid, name, age, portrait, stats, openness, popularity, hire_cost=300):
+# Decompiled from GirlClass.CanDoPerformance / AcceptsPerformance and the
+# GlobalNumericVariables constructor. These map Unity's detailed acts to the
+# six grouped activities used by this prototype.
+UNITY_PERFORMANCE_POLICIES = {
+    "dance": ("dance", "dance_closer", "dance_topless"),
+    "pose": ("pose_naked", "solo_fingering", "toys_masturbation"),
+    "foreplay": ("handjob", "footjob", "titsjob"),
+    "oral": ("blowjob", "deepthroat", "facefuck"),
+    "sex": ("facing_vaginal", "back_vaginal", "anal"),
+    "group": ("threesome", "foursome", "orgy"),
+}
+UNITY_MIN_OPENNESS_BY_WORK = {
+    "dance": 0.0, "pose": 16.600000381469727,
+    "foreplay": 33.20000076293945, "oral": 49.79999923706055,
+    "sex": 66.4000015258789, "group": 83.0,
+}
+UNITY_PERFORMANCE_POWER_EXCEPTIONS = {
+    "dance": (2, 3), "pose": (2, 3), "foreplay": (4, 5),
+    "oral": (4, 5), "sex": (6, 7), "group": (6, 7),
+}
+UNITY_POWER_10_OPENNESS_OFFSET = 16.600000381469727
+
+
+def _girl(gid, name, age, portrait, stats, openness, popularity, hire_cost=300,
+          power=0, performance_acts=None):
     return {
         "id": gid,
         "name": name,
@@ -97,6 +125,8 @@ def _girl(gid, name, age, portrait, stats, openness, popularity, hire_cost=300):
         "skills": dict(stats),
         "openness": openness,
         "popularity": popularity,
+        "power": power,
+        "performance_acts": set(performance_acts or ()),
         "energy": 100,
         "max_energy": 100,
         "working": False,
@@ -106,23 +136,51 @@ def _girl(gid, name, age, portrait, stats, openness, popularity, hire_cost=300):
     }
 
 
-# Adults and starting skills are taken from the repository's Girlpack fiches.
-# The starting roster is a prototype choice, not a claim about the Unity save state.
+# Profile-specific act flags and Power are imported from the Unity Girlpack JSON.
+# Starting skill/openness values remain prototype values, not a Unity save state.
 CHARACTER_CATALOG = [
     _girl("coco_lovelock", "Coco Lovelock", 23, "images/girls/coco_lovelock.png",
-          {"dancing": 53, "posing": 34, "foreplay": 28, "oral": 28, "sex": 30, "group": 5}, 29, 37, 300),
+          {"dancing": 53, "posing": 34, "foreplay": 28, "oral": 28, "sex": 30, "group": 5}, 29, 37,
+          300, power=1, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "titsjob", "blowjob", "deepthroat",
+              "facefuck", "facing_vaginal", "back_vaginal", "anal", "threesome", "foursome", "orgy")),
     _girl("lily_rader", "Lily Rader", 22, "images/girls/lily_rader.png",
-          {"dancing": 53, "posing": 28, "foreplay": 30, "oral": 30, "sex": 32, "group": 5}, 30, 36, 300),
+          {"dancing": 53, "posing": 28, "foreplay": 30, "oral": 30, "sex": 32, "group": 5}, 30, 36,
+          300, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "titsjob", "blowjob", "deepthroat",
+              "facefuck", "facing_vaginal", "back_vaginal", "anal", "threesome", "foursome", "orgy")),
     _girl("piper_perri", "Piper Perri", 25, "images/girls/piper_perri.png",
-          {"dancing": 58, "posing": 35, "foreplay": 32, "oral": 32, "sex": 34, "group": 6}, 33, 41, 300),
-    _girl("elsa_jean", "Elsa Jean", 20, "images/girls/elsa_jean.png",
-          {"dancing": 48, "posing": 16, "foreplay": 18, "oral": 18, "sex": 19, "group": 4}, 18, 27, 600),
+          {"dancing": 58, "posing": 35, "foreplay": 32, "oral": 32, "sex": 34, "group": 6}, 33, 41,
+          300, power=20, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "titsjob", "blowjob", "deepthroat",
+              "facefuck", "facing_vaginal", "back_vaginal", "threesome", "foursome", "orgy")),
+    _girl("elsa_jean", "Elsa Jean", 23, "images/girls/elsa_jean.png",
+          {"dancing": 48, "posing": 16, "foreplay": 18, "oral": 18, "sex": 19, "group": 4}, 18, 27,
+          600, power=25, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "blowjob", "deepthroat", "facefuck",
+              "facing_vaginal", "back_vaginal", "anal", "threesome", "foursome", "orgy")),
     _girl("alecia_fox", "Alecia Fox", 23, "images/girls/alecia_fox.png",
-          {"dancing": 70, "posing": 62, "foreplay": 54, "oral": 54, "sex": 55, "group": 55}, 56, 60, 5400),
+          {"dancing": 70, "posing": 62, "foreplay": 54, "oral": 54, "sex": 55, "group": 55}, 56, 60,
+          5400, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "blowjob", "facing_vaginal",
+              "back_vaginal", "anal", "threesome", "foursome", "orgy")),
     _girl("alex_tanner", "Alex Tanner", 26, "images/girls/alex_tanner.png",
-          {"dancing": 66, "posing": 48, "foreplay": 46, "oral": 46, "sex": 47, "group": 40}, 46, 52, 3000),
+          {"dancing": 66, "posing": 48, "foreplay": 46, "oral": 46, "sex": 47, "group": 40}, 46, 52,
+          3000, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "blowjob", "deepthroat", "facefuck",
+              "facing_vaginal", "back_vaginal", "threesome", "foursome", "orgy")),
     _girl("alice_pink", "Alice Pink", 21, "images/girls/alice_pink.png",
-          {"dancing": 60, "posing": 50, "foreplay": 43, "oral": 43, "sex": 45, "group": 35}, 43, 48, 3000),
+          {"dancing": 60, "posing": 50, "foreplay": 43, "oral": 43, "sex": 45, "group": 35}, 43, 48,
+          3000, performance_acts=(
+              "dance", "dance_closer", "dance_topless", "pose_naked", "solo_fingering",
+              "toys_masturbation", "handjob", "footjob", "titsjob", "blowjob", "deepthroat",
+              "facefuck", "facing_vaginal", "back_vaginal", "anal", "threesome", "foursome")),
 ]
 
 
@@ -141,6 +199,7 @@ def new_game_state():
         "candidates": candidates,
         "upgrades": {item["id"]: 0 for item in UPGRADES},
         "policies": ["dance"],
+        "investment_levels": {},
         "lessons_used": 0,
         "total_clients": 0,
         "last_message": "Le club est prêt. Organisez les équipes avant d'ouvrir les cabines.",
@@ -153,12 +212,47 @@ def capacity(state):
 
 
 def available_work_types(state):
+    enabled_policy_ids = set(state["policies"])
     enabled_categories = {
-        POLICY_WORK_CATEGORY[policy_id]
-        for policy_id in state["policies"]
-        if policy_id in POLICY_WORK_CATEGORY
+        work_id for work_id, policy_ids in UNITY_PERFORMANCE_POLICIES.items()
+        if enabled_policy_ids.intersection(policy_ids)
     }
-    return [item for item in WORK_TYPES if item["category"] in enabled_categories]
+    return [item for item in WORK_TYPES if item["id"] in enabled_categories]
+
+
+def _can_do_performance(state, girl, work_id):
+    enabled_policies = set(state["policies"])
+    acts = girl.get("performance_acts")
+    if acts is None:  # Legacy-save fallback; new catalog entries use Unity act flags.
+        skill_key = next(item["skill"] for item in WORK_TYPES if item["id"] == work_id)
+        has_allowed_act = (
+            int(girl.get("skills", {}).get(skill_key, 0)) > 0
+            and bool(enabled_policies.intersection(UNITY_PERFORMANCE_POLICIES[work_id]))
+        )
+    else:
+        has_allowed_act = bool(set(acts).intersection(enabled_policies).intersection(
+            UNITY_PERFORMANCE_POLICIES[work_id]))
+    return has_allowed_act or int(girl.get("power", 0)) in UNITY_PERFORMANCE_POWER_EXCEPTIONS[work_id]
+
+
+def _accepts_performance(state, girl, work_id):
+    """Mirror GirlClass.AcceptsPerformance with the extracted numeric constants."""
+    if not _can_do_performance(state, girl, work_id):
+        return False
+    if work_id == "dance":
+        return True
+
+    # InvestmentsClass.TotalValue(15) is -1 per level; AcceptsPerformance
+    # subtracts that value from its openness offset, reducing the threshold.
+    investment_levels = state.get("investment_levels", {})
+    investment_value = -sum(int(level) for key, level in investment_levels.items()
+                            if str(key) == "15")
+    openness_offset = UNITY_POWER_10_OPENNESS_OFFSET if int(girl.get("power", 0)) == 10 else 0.0
+    openness_offset -= investment_value
+    threshold = UNITY_MIN_OPENNESS_BY_WORK[work_id] - openness_offset
+    if float(girl.get("openness", 0)) >= threshold:
+        return True
+    return int(girl.get("power", 0)) in UNITY_PERFORMANCE_POWER_EXCEPTIONS[work_id]
 
 
 def next_upgrade_cost(state, upgrade_id):
@@ -199,6 +293,11 @@ def buy_policy(state, policy_id):
         return False
     if max((g["openness"] for g in state["staff"]), default=0) < policy["openness"]:
         state["last_message"] = "Aucune employée n'atteint encore le seuil d'ouverture requis."
+        return False
+    missing = [POLICY_BY_ID[item]["name"] for item in UNITY_POLICY_PREDECESSORS[policy_id]
+               if item not in state["policies"]]
+    if missing:
+        state["last_message"] = "Règles préalables manquantes : %s." % ", ".join(missing)
         return False
     if state["money"] < policy["money"]:
         state["last_message"] = "Fonds insuffisants pour adopter cette règle."
@@ -523,8 +622,16 @@ def assign_night_girl(state, girl_id, booth_index, rng=None):
         night["message"] = "%s n'a plus d'énergie pour cette prestation." % girl["name"]
         return False
     work = next((item for item in WORK_TYPES if item["id"] == client["wants"]), WORK_TYPES[0])
-    if int(girl["skills"].get(work["skill"], 0)) <= 0:
-        night["message"] = "%s ne maîtrise pas cette prestation." % girl["name"]
+    if not _can_do_performance(state, girl, work["id"]):
+        night["message"] = "%s ne peut pas effectuer cette prestation selon ses aptitudes et les règles du club." % girl["name"]
+        return False
+    if not _accepts_performance(state, girl, work["id"]):
+        required = max(0.0, UNITY_MIN_OPENNESS_BY_WORK[work["id"]]
+                       - (UNITY_POWER_10_OPENNESS_OFFSET if int(girl.get("power", 0)) == 10 else 0.0)
+                       - sum(int(level) for key, level in state.get("investment_levels", {}).items()
+                             if str(key) == "15"))
+        night["message"] = "%s n'a pas assez d'ouverture : %.1f requis." % (
+            girl["name"], required)
         return False
     client["girl_id"] = girl_id
     # Le compte à rebours client démarre à son arrivée, pas au dépôt de l'employée.

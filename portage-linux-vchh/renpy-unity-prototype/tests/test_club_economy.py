@@ -23,6 +23,11 @@ from club_economy import (
     UNITY_CLIENT_INTERVAL_JITTER,
     UNITY_BOOTH_SECONDS,
     UNITY_NEW_BOOTH_BONUS_SECONDS,
+    UNITY_MIN_OPENNESS_BY_WORK,
+    UNITY_POLICY_PREDECESSORS,
+    POLICIES,
+    _accepts_performance,
+    _can_do_performance,
     work_all,
     available_night_help,
 )
@@ -56,13 +61,19 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(self.state["money"], 700)
         self.assertEqual(capacity(self.state), 3)
 
-    def test_policy_uses_openness_threshold_and_unlocks_work_category(self):
+    def test_policy_uses_openness_threshold_predecessors_and_unlocks_work(self):
         self.state["money"] = 10000
+        self.assertFalse(buy_policy(self.state, "pose_naked"))
+        self.assertIn("préalables", self.state["last_message"])
+        self.assertTrue(buy_policy(self.state, "dance_closer"))
         self.assertTrue(buy_policy(self.state, "pose_naked"))
         self.assertIn("pose_naked", self.state["policies"])
         self.assertIn("pose", [x["id"] for x in available_work_types(self.state)])
         self.assertFalse(buy_policy(self.state, "threesome"))
         self.assertIn("ouverture", self.state["last_message"])
+
+    def test_unity_policy_catalog_has_a_predecessor_entry_for_every_policy(self):
+        self.assertEqual(set(UNITY_POLICY_PREDECESSORS), {policy["id"] for policy in POLICIES})
 
     def test_recruitment_deducts_cost_and_adds_staff(self):
         self.assertTrue(recruit(self.state, "elsa_jean"))
@@ -123,6 +134,49 @@ class ClubEconomyTests(unittest.TestCase):
         tick_night(self.state, UNITY_BOOTH_SECONDS, rng)
         self.assertIsNone(self.state["night"]["booths"][0]["client"])
         self.assertGreaterEqual(self.state["night"]["missed"], 1)
+
+    def test_night_assignment_respects_unity_policy_category_gate(self):
+        girl = self.state["staff"][0]
+        girl["working"] = True
+        self.assertTrue(start_night(self.state, random.Random(8)))
+        rng = random.Random(8)
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, rng)
+        self.state["night"]["booths"][0]["client"]["wants"] = "pose"
+        self.assertFalse(assign_night_girl(self.state, girl["id"], 0, rng))
+        self.assertIn("règles du club", self.state["night"]["message"])
+        self.state["money"] = 10000
+        self.assertTrue(buy_policy(self.state, "dance_closer"))
+        self.assertTrue(buy_policy(self.state, "pose_naked"))
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0, rng))
+
+    def test_unity_act_flags_are_checked_against_the_matching_policy(self):
+        alecia = next(girl for girl in self.state["candidates"] if girl["id"] == "alecia_fox")
+        self.state["policies"] = ["titsjob"]
+        self.assertFalse(_can_do_performance(self.state, alecia, "foreplay"))
+        self.state["policies"].append("footjob")
+        self.assertTrue(_can_do_performance(self.state, alecia, "foreplay"))
+
+    def test_unity_acceptance_thresholds_power_exception_and_investment_modifier(self):
+        girl = self.state["staff"][0]
+        self.assertEqual(UNITY_MIN_OPENNESS_BY_WORK["pose"], 16.600000381469727)
+        self.assertEqual(UNITY_MIN_OPENNESS_BY_WORK["foreplay"], 33.20000076293945)
+        self.assertEqual(UNITY_MIN_OPENNESS_BY_WORK["oral"], 49.79999923706055)
+        self.assertEqual(UNITY_MIN_OPENNESS_BY_WORK["sex"], 66.4000015258789)
+        self.assertEqual(UNITY_MIN_OPENNESS_BY_WORK["group"], 83.0)
+        self.state["policies"].append("handjob")
+        girl["power"] = 10
+        girl["openness"] = 16.5
+        self.assertFalse(_accepts_performance(self.state, girl, "foreplay"))
+        girl["openness"] = 16.6
+        self.assertFalse(_accepts_performance(self.state, girl, "foreplay"))
+        girl["openness"] = 16.600001
+        self.assertTrue(_accepts_performance(self.state, girl, "foreplay"))
+        self.state["investment_levels"]["15"] = 1
+        girl["openness"] = 15.600001
+        self.assertTrue(_accepts_performance(self.state, girl, "foreplay"))
+        girl["power"] = 4
+        girl["openness"] = 0
+        self.assertTrue(_accepts_performance(self.state, girl, "foreplay"))
 
     def test_side_service_is_requested_during_work_and_requires_unlocked_equipment(self):
         girl = self.state["staff"][0]
