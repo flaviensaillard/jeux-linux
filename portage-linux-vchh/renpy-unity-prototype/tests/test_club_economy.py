@@ -33,6 +33,7 @@ from club_economy import (
     _unity_client_type,
     _unity_client_happiness_max,
     _unity_earnings_tick,
+    _unity_good_finisher_money_gain,
     _unity_finisher_popularity_gain,
     _unity_help_happiness_amount,
     _unity_openness_gain,
@@ -190,6 +191,26 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(_unity_client_type(self.state, low_roll), 0)
         self.assertEqual(low_roll.asserted_range, (0.0, 60.0))
         self.assertEqual(_unity_client_type(self.state, FixedRange(59.9)), 1)
+
+    def test_unity_good_finisher_uses_happiness_overflow_for_payment_and_caps_happiness(self):
+        girl = self.state["staff"][0]
+        girl["popularity"] = 40
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"happiness": 150.0}
+        # Target is 250; happiness clamps at 200, leaving overflow 50. The
+        # payout uses pre-finisher popularity, post-finisher happiness and the
+        # act base amount: round((12 + 4 + 20) * 50).
+        self.assertEqual(_unity_good_finisher_money_gain(self.state, girl, client, work), 1800)
+        self.assertEqual(client["happiness"], 200.0)
+
+    def test_unity_good_finisher_power_25_doubles_payout_before_club_level_bonus(self):
+        girl = self.state["staff"][0]
+        girl["popularity"] = 40
+        girl["power"] = 25
+        self.state["club_level"] = 2
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"happiness": 150.0}
+        self.assertEqual(_unity_good_finisher_money_gain(self.state, girl, client, work), 3700)
 
     def test_unity_finisher_grants_base_popularity_and_fractional_investment_bonus(self):
         class FixedRange:

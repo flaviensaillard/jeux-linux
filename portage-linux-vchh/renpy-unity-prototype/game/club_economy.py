@@ -571,6 +571,9 @@ UNITY_REPUTATION_ACT_INVESTMENT_TYPE = {
 }
 UNITY_FINISHER_POPULARITY_GAIN = 1.0
 UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
+UNITY_FINISHER_HAPPINESS_BOOST = 100.0
+UNITY_FINISHER_MONEY_POPULARITY_MULTIPLIER = 0.1
+UNITY_FINISHER_MONEY_HAPPINESS_MULTIPLIER = 0.1
 
 
 def _night_log(night, text):
@@ -758,6 +761,25 @@ def _unity_happiness_gain(state, girl, client, work):
         gain *= 2.0
     _add_unity_client_happiness(state, client, gain)
     return gain
+
+
+def _unity_good_finisher_money_gain(state, girl, client, work):
+    """GoodFinisherChosen payout and happiness change from the extracted IL."""
+    before = float(client.get("happiness", 0.0))
+    rounded_target = round(before + UNITY_FINISHER_HAPPINESS_BOOST)
+    _add_unity_client_happiness(state, client, UNITY_FINISHER_HAPPINESS_BOOST)
+    # The IL subtracts the rounded, capped result from the rounded target. This
+    # is overflow beyond the happiness cap, not the amount actually gained.
+    happiness_bonus = max(0, rounded_target - round(float(client["happiness"])))
+    base_amount = UNITY_BASE_EARNINGS[work["id"]] + _unity_investment_total_value(
+        state, UNITY_EARNINGS_INVESTMENT_TYPE[work["id"]])
+    base_amount += float(girl.get("popularity", 0)) * UNITY_FINISHER_MONEY_POPULARITY_MULTIPLIER
+    base_amount += float(client["happiness"]) * UNITY_FINISHER_MONEY_HAPPINESS_MULTIPLIER
+    amount = int(round(base_amount * happiness_bonus))
+    if int(girl.get("power", 0)) == 25:
+        amount *= 2
+    amount += happiness_bonus * int(state.get("club_level", 0))
+    return amount
 
 
 def _unity_finisher_popularity_gain(state, girl, rng):
@@ -958,8 +980,14 @@ def _complete_night_session(state, booth_index, rng):
     quality = max(0, min(100, int(skill * .60 + girl["popularity"] * .25 + girl["openness"] * .15)))
     night["served"] += 1
     night["clients_by_girl"][girl["id"]] = night["clients_by_girl"].get(girl["id"], 0) + 1
-    # The prototype auto-completes the finisher; apply Unity's common finisher
-    # rewards, but not the optional favorite-finisher bonus.
+    # The prototype auto-selects the good finisher. Its payment occurs before
+    # FinisherButtonsCommon applies the popularity reward; optional finisher
+    # buttons and client-group branches remain outside this simulation.
+    finisher_pay = _unity_good_finisher_money_gain(state, girl, client, work)
+    client["earnings"] += finisher_pay
+    night["gross"] += finisher_pay
+    night["earnings_by_girl"][girl["id"]] = (
+        night["earnings_by_girl"].get(girl["id"], 0) + finisher_pay)
     _unity_finisher_popularity_gain(state, girl, rng)
     night["reputation_gain"] += _unity_reputation_gain(state, girl, client, work)
     if quality + rng.randint(-8, 8) >= 45:
