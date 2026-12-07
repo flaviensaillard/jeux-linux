@@ -135,6 +135,7 @@ def new_game_state():
         "reputation": 25,
         "influence": 0,
         "connections": 0,
+        "assistant_points": 0,
         "staff": staff,
         "candidates": candidates,
         "upgrades": {item["id"]: 0 for item in UPGRADES},
@@ -232,6 +233,15 @@ def dismiss(state, girl_id):
     state["staff"] = [g for g in state["staff"] if g["id"] != girl_id]
     state["last_message"] = "%s quitte l'équipe." % girl["name"]
     return True
+
+
+def rest_all(state):
+    """Unity RestAllGirls equivalent: clear every staff work assignment."""
+    released = sum(bool(girl["working"]) for girl in state["staff"])
+    for girl in state["staff"]:
+        girl["working"] = False
+    state["last_message"] = "Les affectations de travail ont été effacées."
+    return released
 
 
 def toggle_work(state, girl_id):

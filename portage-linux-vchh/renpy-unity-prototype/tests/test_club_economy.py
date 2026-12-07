@@ -9,6 +9,7 @@ from club_economy import (
     new_game_state,
     recruit,
     run_service,
+    rest_all,
     toggle_work,
     train,
 )
@@ -68,6 +69,13 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertGreaterEqual(report["served"], 2)
         self.assertTrue(all(not g["working"] for g in self.state["staff"]))
         self.assertEqual(self.state["lessons_used"], 0)
+
+    def test_rest_all_clears_every_assignment_without_advancing_day(self):
+        for girl in self.state["staff"][:2]:
+            toggle_work(self.state, girl["id"])
+        self.assertEqual(rest_all(self.state), 2)
+        self.assertFalse(any(g["working"] for g in self.state["staff"]))
+        self.assertEqual(self.state["day"], 1)
 
     def test_service_requires_assigned_staff(self):
         self.assertIsNone(run_service(self.state, random.Random(3)))
