@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using BepInEx;
 
-[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.17")]
+[BepInPlugin("arena.venusclub.health", "Santé & Familles · Venus Club", "1.7.18")]
 public sealed class VenusClubHealthPlugin : BaseUnityPlugin
 {
     private const string PluginId = "arena.venusclub.health";
@@ -19,11 +19,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
     private static VenusClubHealthPlugin _instance;
     private static bool _loggedElsaPortraitUrlFix;
     private static object _panelBackdropTexture;
-    private static readonly Dictionary<string, object> LocalPortraitSprites = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> LoggedGalleryMediaPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> LoggedLocalPortraits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private static readonly Random Rng = new Random();
-    private static DateTime _nextPlanningCardRefreshUtc = DateTime.MinValue;
 
     private readonly Dictionary<string, GirlHealth> _girls = new Dictionary<string, GirlHealth>(StringComparer.OrdinalIgnoreCase);
     private readonly List<BabyRecord> _babies = new List<BabyRecord>();
@@ -1126,33 +1123,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             else
                 Logger.LogWarning("Correctif URL portraits indisponible : UnityWebRequestTexture.GetTexture introuvable.");
 
-            Type functionsType = FindType("StaticFunctions, Assembly-CSharp");
-            MethodInfo localImageLoader = functionsType == null ? null : functionsType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-                .FirstOrDefault(m => m.Name == "LoadImageFromURL" && m.GetParameters().Length == 5);
-            MethodInfo localImagePrefix = GetType().GetMethod("LoadLocalFileImage", BindingFlags.NonPublic | BindingFlags.Static);
-            if (localImageLoader != null && localImagePrefix != null)
-            {
-                ApplyPatch(harmony, patchMethod, hmCtor, localImageLoader, localImagePrefix, true);
-                Logger.LogInfo("Chargement direct des portraits locaux activé pour Linux.");
-            }
-            else
-                Logger.LogWarning("Chargeur local des portraits indisponible : StaticFunctions.LoadImageFromURL introuvable.");
-
-            Type girlType = FindType("GirlClass, Assembly-CSharp");
-            MethodInfo portraitPostfix = GetType().GetMethod("AfterGirlPortraitSet", BindingFlags.NonPublic | BindingFlags.Static);
-            int portraitSetHooks = 0;
-            if (girlType != null && portraitPostfix != null)
-            {
-                foreach (string methodName in new[] { "SetPortrait", "SetPortrait25", "SetPortrait50", "SetPortrait75" })
-                {
-                    MethodInfo setter = girlType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                        .FirstOrDefault(m => m.Name == methodName && m.GetParameters().Length == 1);
-                    if (setter == null) continue;
-                    ApplyPatch(harmony, patchMethod, hmCtor, setter, portraitPostfix, false);
-                    portraitSetHooks++;
-                }
-            }
-            Logger.LogInfo("Correction du lien portrait/fille activée (" + portraitSetHooks + " setters). ");
+            // Portrait creation and the Work/Rest thumbnail assignment remain in
+            // the game's native code; only Linux URL case/escaping is normalized.
 
             Type galleryType = FindType("GalleryBehavior, Assembly-CSharp");
             MethodInfo galleryPathPrefix = GetType().GetMethod("NormalizeGalleryDirectoryPath", BindingFlags.NonPublic | BindingFlags.Static);
@@ -1210,16 +1182,8 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             }
             Logger.LogInfo("Protection contre les index de liste hors limites active (" + guardedGirlLists + " listes). ");
 
-            Type staffDisplayType = FindType("StaffDisplayBehaviors, Assembly-CSharp");
-            MethodInfo staffPortraitLoader = staffDisplayType == null ? null : staffDisplayType.GetMethod("LoadNewSprite", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            MethodInfo staffPortraitPostfix = GetType().GetMethod("AfterStaffPortraitLoaded", BindingFlags.NonPublic | BindingFlags.Static);
-            if (staffPortraitLoader != null && staffPortraitPostfix != null)
-            {
-                ApplyPatch(harmony, patchMethod, hmCtor, staffPortraitLoader, staffPortraitPostfix, false);
-                Logger.LogInfo("Portrait local appliqué à la fiche du personnel après chargement natif.");
-            }
-
-            // Work/Rest thumbnails are maintained by the standalone VenusClubPlanningPortraits plugin.
+            // Intentionally do not patch the planning screen: retain the game's native
+            // Work/Rest thumbnail assignment and refresh behavior.
 
             Type clientType = FindType("Client, Assembly-CSharp");
             MethodInfo clientWants = clientType == null ? null : clientType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -1264,7 +1228,13 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
                 : raw;
             if (String.IsNullOrEmpty(path) || path.IndexOf("Girlpacks", StringComparison.OrdinalIgnoreCase) < 0) return;
             path = ResolvePathCaseInsensitive(path.Replace('\\', '/')) ?? path.Replace('\\', '/');
-            if (!String.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase))
+            // The converter writes an H.264/AAC MP4 beside each source as
+            // "<original filename>.vchh.mp4". Prefer it for every source format,
+            // including MP4 files whose original codec is unsupported by Unity.
+            string compatibleCopy = ResolvePathCaseInsensitive(path + ".vchh.mp4");
+            if (!String.IsNullOrEmpty(compatibleCopy) && File.Exists(compatibleCopy))
+                path = compatibleCopy;
+            else if (!String.Equals(Path.GetExtension(path), ".mp4", StringComparison.OrdinalIgnoreCase))
             {
                 string mp4Sibling = ResolvePathCaseInsensitive(Path.ChangeExtension(path, ".mp4"));
                 if (!String.IsNullOrEmpty(mp4Sibling) && File.Exists(mp4Sibling)) path = mp4Sibling;
@@ -1301,9 +1271,17 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
         string directory = __instance.FullName.Replace('\\', '/');
         if (directory.IndexOf("/Girlpacks/", StringComparison.OrdinalIgnoreCase) < 0 ||
             directory.IndexOf("/videos/", StringComparison.OrdinalIgnoreCase) < 0) return;
-        string[] supportedExtensions = { ".mp4", ".m4v", ".mov", ".webm", ".ogv", ".ogg", ".avi", ".mpg", ".mpeg", ".wmv", ".mkv", ".flv", ".3gp" };
+        string[] supportedExtensions =
+        {
+            ".mp4", ".m4v", ".mov", ".webm", ".ogv", ".ogg", ".ogx", ".avi", ".mpg", ".mpeg",
+            ".wmv", ".mkv", ".flv", ".3gp", ".3g2", ".ts", ".m2ts", ".mts", ".vob", ".asf",
+            ".divx", ".f4v", ".mpe", ".mpv", ".m2v", ".mxf", ".rm", ".rmvb", ".amv",
+            ".mjpeg", ".mjpg", ".nsv", ".nut", ".roq", ".svi", ".dv", ".yuv", ".h264", ".264",
+            ".h265", ".hevc", ".gif"
+        };
         __result = __result
             .Where(f => f != null && supportedExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
+            .Where(f => !f.Name.EndsWith(".vchh.mp4", StringComparison.OrdinalIgnoreCase))
             .Where(f => String.Equals(f.Extension, ".mp4", StringComparison.OrdinalIgnoreCase) ||
                 String.IsNullOrEmpty(ResolvePathCaseInsensitive(Path.ChangeExtension(f.FullName, ".mp4"))))
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
@@ -1370,366 +1348,6 @@ public sealed class VenusClubHealthPlugin : BaseUnityPlugin
             return null;
         }
         return __exception;
-    }
-
-    private static bool LoadLocalFileImage(object[] __args, ref IEnumerator __result)
-    {
-        if (Path.DirectorySeparatorChar != '/' || __args == null || __args.Length < 3 || __args[2] == null)
-            return true;
-
-        string firstUrl = __args[0] as string;
-        string secondUrl = __args[1] as string;
-        string firstPath = LocalPathFromFileUrl(firstUrl);
-        string secondPath = LocalPathFromFileUrl(secondUrl);
-        if (!IsLocalGirlPortraitPath(firstPath) && !IsLocalGirlPortraitPath(secondPath)) return true;
-        string imagePath = new[] { firstPath, secondPath }
-            .Where(IsLocalGirlPortraitPath)
-            .Select(ResolvePathCaseInsensitive)
-            .FirstOrDefault(p => !String.IsNullOrEmpty(p) && File.Exists(p));
-        if (imagePath == null) return true;
-
-        try
-        {
-            object sprite = CreateLocalSprite(imagePath);
-            if (sprite == null) return true;
-            PropertyInfo imageSprite = __args[2].GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
-            if (sprite == null || imageSprite == null || !imageSprite.CanWrite) return true;
-
-            // RegisterGirl can start many portrait coroutines that share the same
-            // temporary Image. Assign only when Unity advances this yielded
-            // enumerator, so each outer coroutine stores its own sprite first.
-            __result = new ApplyLocalSpriteEnumerator(__args[2], imageSprite, sprite, imagePath);
-            return false;
-        }
-        catch (Exception e)
-        {
-            if (_instance != null) _instance.Logger.LogWarning("Chargement local du portrait impossible : " + e.GetType().Name);
-            return true;
-        }
-    }
-
-    private static bool IsLocalGirlPortraitPath(string path)
-    {
-        if (String.IsNullOrEmpty(path)) return false;
-        string normalized = path.Replace('\\', '/');
-        string lower = normalized.ToLowerInvariant();
-        if (!lower.Contains("/girlpacks/") || !lower.Contains("/images/")) return false;
-        string imageFolder = lower.Substring(lower.LastIndexOf("/images/", StringComparison.Ordinal) + 8);
-        return imageFolder.IndexOf('/') < 0 && Path.GetFileNameWithoutExtension(imageFolder).StartsWith("portrait", StringComparison.Ordinal);
-    }
-
-    private static object CreateLocalSprite(string imagePath)
-    {
-        object cached;
-        if (LocalPortraitSprites.TryGetValue(imagePath, out cached)) return cached;
-
-        byte[] bytes = File.ReadAllBytes(imagePath);
-        Type textureType = FindType("UnityEngine.Texture2D, UnityEngine.CoreModule");
-        Type imageConversionType = FindType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
-        Type rectType = FindType("UnityEngine.Rect, UnityEngine.CoreModule");
-        Type vector2Type = FindType("UnityEngine.Vector2, UnityEngine.CoreModule");
-        Type spriteType = FindType("UnityEngine.Sprite, UnityEngine.CoreModule");
-        if (textureType == null || imageConversionType == null || rectType == null || vector2Type == null || spriteType == null) return null;
-
-        object texture = Activator.CreateInstance(textureType, new object[] { 2, 2 });
-        MethodInfo loadImage = imageConversionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .FirstOrDefault(m => m.Name == "LoadImage" && m.GetParameters().Length >= 2 &&
-                m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
-                m.GetParameters()[1].ParameterType == typeof(byte[]));
-        if (loadImage == null) return null;
-        ParameterInfo[] loadParameters = loadImage.GetParameters();
-        object[] loadArguments = loadParameters.Length == 2 ? new object[] { texture, bytes } : new object[] { texture, bytes, false };
-        object loaded = loadImage.Invoke(null, loadArguments);
-        if (loaded is bool && !(bool)loaded) return null;
-
-        float width = Convert.ToSingle(GetMember(texture, "width"), CultureInfo.InvariantCulture);
-        float height = Convert.ToSingle(GetMember(texture, "height"), CultureInfo.InvariantCulture);
-        object rect = Activator.CreateInstance(rectType, new object[] { 0f, 0f, width, height });
-        object pivot = Activator.CreateInstance(vector2Type, new object[] { 0.5f, 0.5f });
-        MethodInfo createSprite = spriteType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .FirstOrDefault(m => m.Name == "Create" && m.GetParameters().Length == 4 &&
-                m.GetParameters()[0].ParameterType.IsAssignableFrom(textureType) &&
-                m.GetParameters()[1].ParameterType == rectType &&
-                m.GetParameters()[2].ParameterType == vector2Type &&
-                m.GetParameters()[3].ParameterType == typeof(float));
-        if (createSprite == null) return null;
-        object sprite = createSprite.Invoke(null, new object[] { texture, rect, pivot, 100f });
-        if (sprite != null) LocalPortraitSprites[imagePath] = sprite;
-        return sprite;
-    }
-
-    private static void AfterGirlPortraitSet(object __instance, MethodBase __originalMethod)
-    {
-        if (__instance == null || __originalMethod == null || Path.DirectorySeparatorChar != '/') return;
-        try
-        {
-            string folderName = Convert.ToString(GetMember(__instance, "folderName"), CultureInfo.InvariantCulture);
-            if (String.IsNullOrEmpty(folderName)) return;
-            string methodName = __originalMethod.Name;
-            string fieldName;
-            string imageStem;
-            switch (methodName)
-            {
-                case "SetPortrait": fieldName = "portrait"; imageStem = "portrait"; break;
-                case "SetPortrait25": fieldName = "portrait25To50"; imageStem = "portrait25"; break;
-                case "SetPortrait50": fieldName = "portrait50To75"; imageStem = "portrait50"; break;
-                case "SetPortrait75": fieldName = "portrait75To100"; imageStem = "portrait75"; break;
-                default: return;
-            }
-
-            Type applicationType = FindType("UnityEngine.Application, UnityEngine.CoreModule");
-            string dataPath = Convert.ToString(GetStaticMember(applicationType, "dataPath"), CultureInfo.InvariantCulture);
-            if (String.IsNullOrEmpty(dataPath)) return;
-            string girlName = Convert.ToString(GetMember(__instance, "name"), CultureInfo.InvariantCulture);
-            string[] packFolders = new[] { folderName, girlName }
-                .Where(name => !String.IsNullOrWhiteSpace(name))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            string imagePath = null;
-            foreach (string packFolder in packFolders)
-            {
-                string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
-                imagePath = new[] { imageStem + ".jpg", imageStem + ".png" }
-                    .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
-                    .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
-                if (imagePath != null) break;
-            }
-            if (imagePath == null) return;
-
-            object sprite = CreateLocalSprite(imagePath);
-            if (sprite == null) return;
-            FieldInfo portraitField = __instance.GetType().GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (portraitField != null && portraitField.FieldType.IsInstanceOfType(sprite))
-                portraitField.SetValue(__instance, sprite);
-            if (methodName == "SetPortrait")
-            {
-                string closeupPath = null;
-                foreach (string packFolder in packFolders)
-                {
-                    string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
-                    closeupPath = new[] { "portrait_small.jpg", "portrait_small.png" }
-                        .Select(name => ResolvePathCaseInsensitive(Path.Combine(imagesPath, name)))
-                        .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
-                    if (closeupPath != null) break;
-                }
-                object closeupSprite = closeupPath == null ? sprite : CreateLocalSprite(closeupPath);
-                FieldInfo closeupField = __instance.GetType().GetField("closeupPortrait", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                if (closeupSprite != null && closeupField != null && closeupField.FieldType.IsInstanceOfType(closeupSprite))
-                    closeupField.SetValue(__instance, closeupSprite);
-            }
-            if (imageStem == "portrait" && _instance != null && LoggedLocalPortraits.Add(folderName))
-                _instance.Logger.LogInfo("Portrait local associé à " + (String.IsNullOrEmpty(girlName) ? folderName : girlName) +
-                    " depuis : " + imagePath);
-        }
-        catch (Exception e)
-        {
-            if (_instance != null) _instance.Logger.LogWarning("Association du portrait girlpack impossible : " + e.GetType().Name);
-        }
-    }
-
-    private static object PlanningPortraitSprite(object girl, out string sourcePath)
-    {
-        sourcePath = "";
-        if (girl == null) return null;
-        string folderName = Convert.ToString(GetMember(girl, "folderName"), CultureInfo.InvariantCulture);
-        string girlName = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
-        Type applicationType = FindType("UnityEngine.Application, UnityEngine.CoreModule");
-        string dataPath = Convert.ToString(GetStaticMember(applicationType, "dataPath"), CultureInfo.InvariantCulture);
-        if (!String.IsNullOrEmpty(dataPath))
-        {
-            foreach (string packFolder in new[] { folderName, girlName }
-                .Where(value => !String.IsNullOrWhiteSpace(value))
-                .Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                string imagesPath = Path.GetFullPath(Path.Combine(dataPath, "..", "Girlpacks", packFolder, "images"));
-                string portraitPath = new[]
-                    {
-                        "portrait_small.jpg", "portrait_small.png", "portrait_small.jpeg",
-                        "portrait.jpg", "portrait.png", "portrait.jpeg"
-                    }
-                    .Select(file => ResolvePathCaseInsensitive(Path.Combine(imagesPath, file)))
-                    .FirstOrDefault(path => !String.IsNullOrEmpty(path) && File.Exists(path));
-                if (portraitPath == null) continue;
-                object localSprite = CreateLocalSprite(portraitPath);
-                if (localSprite == null) continue;
-                sourcePath = portraitPath;
-                string logKey = "planning-source:" + (String.IsNullOrEmpty(girlName) ? packFolder : girlName) + ":" + portraitPath;
-                if (_instance != null && LoggedLocalPortraits.Add(logKey))
-                    _instance.Logger.LogInfo("Source vignette fille « " + girlName + " » : " + portraitPath);
-                return localSprite;
-            }
-        }
-        sourcePath = "GirlClass sprite fallback (folder=" + folderName + ")";
-        return GetMember(girl, "closeupPortrait") ?? GetMember(girl, "portrait");
-    }
-
-    private static void AfterPlanningListsFilled(object __instance)
-    {
-        if (__instance == null) return;
-        try
-        {
-            Type handlerType = FindType("NewPlanningDragHandler, Assembly-CSharp");
-            Type girlComponentType = FindType("NewPlanningGirl, Assembly-CSharp");
-            if (handlerType == null || girlComponentType == null) return;
-            foreach (string listName in new[] { "workListContent", "restListContent" })
-            {
-                object content = GetMember(__instance, listName);
-                Array handlers = GetComponentsInChildren(content, handlerType);
-                if (handlers == null) continue;
-                int slot = 0;
-                foreach (object handler in handlers)
-                {
-                    object gameObject = GetMember(handler, "gameObject");
-                    object girlComponent = GetComponent(gameObject, girlComponentType);
-                    object girl = GetMember(girlComponent, "girl");
-                    string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
-                    string folderName = Convert.ToString(GetMember(girl, "folderName"), CultureInfo.InvariantCulture);
-                    string sourcePath;
-                    object sprite = PlanningPortraitSprite(girl, out sourcePath);
-                    object image = GetMember(handler, "girlImage");
-                    bool assigned = SetImageSprite(image, sprite);
-                    string cardName = Convert.ToString(GetMember(gameObject, "name"), CultureInfo.InvariantCulture);
-                    string logKey = "planning-map:" + listName + ":" + slot + ":" + name + ":" + folderName + ":" + sourcePath;
-                    if (_instance != null && LoggedLocalPortraits.Add(logKey))
-                        _instance.Logger.LogInfo("VIGNETTE_MAP list=" + listName + " slot=" + slot +
-                            " card=" + cardName + " girl=" + name + " folder=" + folderName +
-                            " source=" + sourcePath + " assigned=" + assigned + ".");
-                    if (!assigned && _instance != null)
-                        _instance.Logger.LogWarning("Vignette non appliquée : liste=" + listName + ", slot=" + slot +
-                            ", fille=" + name + ", sprite=" + (sprite != null) + ", image=" + (image != null) + ".");
-                    slot++;
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            if (_instance != null) _instance.Logger.LogWarning("Vignettes Travail/Repos non corrigées : " + e.GetType().Name);
-        }
-    }
-
-    private static void AfterPlanningUiUpdated(object __instance)
-    {
-        if (__instance == null) return;
-        try
-        {
-            object girl = GetMember(__instance, "currentPlanningGirl");
-            object image = GetMember(__instance, "girlImage");
-            string sourcePath;
-            object sprite = PlanningPortraitSprite(girl, out sourcePath);
-            SetImageSprite(image, sprite);
-            if (DateTime.UtcNow >= _nextPlanningCardRefreshUtc)
-            {
-                _nextPlanningCardRefreshUtc = DateTime.UtcNow.AddSeconds(0.5);
-                AfterPlanningListsFilled(__instance);
-            }
-        }
-        catch (Exception e)
-        {
-            if (_instance != null) _instance.Logger.LogDebug("Portrait de la fiche planning non mis à jour : " + e.GetType().Name);
-        }
-    }
-
-    private static Array GetComponentsInChildren(object gameObject, Type componentType)
-    {
-        if (gameObject == null || componentType == null) return null;
-        MethodInfo method = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .FirstOrDefault(m => m.Name == "GetComponentsInChildren" && m.GetParameters().Length == 2 &&
-                m.GetParameters()[0].ParameterType == typeof(Type) && m.GetParameters()[1].ParameterType == typeof(bool));
-        return method == null ? null : method.Invoke(gameObject, new object[] { componentType, true }) as Array;
-    }
-
-    private static object GetComponent(object gameObject, Type componentType)
-    {
-        if (gameObject == null || componentType == null) return null;
-        MethodInfo method = gameObject.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .FirstOrDefault(m => m.Name == "GetComponent" && m.GetParameters().Length == 1 &&
-                m.GetParameters()[0].ParameterType == typeof(Type));
-        return method == null ? null : method.Invoke(gameObject, new object[] { componentType });
-    }
-
-    private static bool SetImageSprite(object image, object sprite)
-    {
-        if (image == null || sprite == null) return false;
-        PropertyInfo property = image.GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
-        if (property == null || !property.CanWrite || !property.PropertyType.IsInstanceOfType(sprite)) return false;
-        object current = property.CanRead ? property.GetValue(image, null) : null;
-        if (ReferenceEquals(current, sprite) || (current != null && current.Equals(sprite))) return true;
-        property.SetValue(image, sprite, null);
-        return true;
-    }
-
-    private static void AfterStaffPortraitLoaded(object __instance)
-    {
-        if (__instance == null) return;
-        try
-        {
-            Type staffDataType = FindType("StaffDisplayData, Assembly-CSharp");
-            IList staffList = GetStaticMember(staffDataType, "staffList") as IList;
-            object indexValue = GetStaticMember(staffDataType, "currentStaffGirlIndex");
-            if (staffList == null || indexValue == null) return;
-            int index = Convert.ToInt32(indexValue, CultureInfo.InvariantCulture);
-            if (index < 0 || index >= staffList.Count) return;
-            object girl = staffList[index];
-            object sprite = GetMember(girl, "portrait");
-            object image = GetMember(__instance, "girlPortrait");
-            PropertyInfo spriteProperty = image == null ? null : image.GetType().GetProperty("sprite", BindingFlags.Public | BindingFlags.Instance);
-            if (sprite == null || spriteProperty == null || !spriteProperty.CanWrite || !spriteProperty.PropertyType.IsInstanceOfType(sprite)) return;
-            spriteProperty.SetValue(image, sprite, null);
-            string name = Convert.ToString(GetMember(girl, "name"), CultureInfo.InvariantCulture);
-            if (_instance != null && !String.IsNullOrEmpty(name) && LoggedLocalPortraits.Add("staff:" + name))
-                _instance.Logger.LogInfo("Portrait de la fiche personnel forcé depuis GirlClass.portrait : " + name);
-        }
-        catch (Exception e)
-        {
-            if (_instance != null) _instance.Logger.LogWarning("Portrait de la fiche personnel impossible : " + e.GetType().Name);
-        }
-    }
-
-    private static string LocalPathFromFileUrl(string url)
-    {
-        if (String.IsNullOrEmpty(url) || !url.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) return null;
-        string path = url.Substring("file:///".Length);
-        while (path.StartsWith("/", StringComparison.Ordinal)) path = path.Substring(1);
-        path = "/" + Uri.UnescapeDataString(path).Replace('\\', '/');
-        return ResolvePathCaseInsensitive(path) ?? path;
-    }
-
-    private sealed class ApplyLocalSpriteEnumerator : IEnumerator
-    {
-        private readonly object _image;
-        private readonly PropertyInfo _spriteProperty;
-        private readonly object _sprite;
-        private readonly string _imagePath;
-        private bool _applied;
-
-        public ApplyLocalSpriteEnumerator(object image, PropertyInfo spriteProperty, object sprite, string imagePath)
-        {
-            _image = image;
-            _spriteProperty = spriteProperty;
-            _sprite = sprite;
-            _imagePath = imagePath;
-        }
-
-        public object Current { get { return null; } }
-
-        public bool MoveNext()
-        {
-            if (_applied) return false;
-            _applied = true;
-            try
-            {
-                _spriteProperty.SetValue(_image, _sprite, null);
-                if (_imagePath.IndexOf("/Elsa Jean/", StringComparison.OrdinalIgnoreCase) >= 0 && _instance != null)
-                    _instance.Logger.LogInfo("Portrait Elsa Jean chargé depuis le fichier local : " + Path.GetFileName(_imagePath));
-            }
-            catch (Exception e)
-            {
-                if (_instance != null) _instance.Logger.LogWarning("Application du portrait local impossible : " + e.GetType().Name);
-            }
-            return false;
-        }
-
-        public void Reset() { }
     }
 
     private static void NormalizeLocalImageUrl(ref string __0)

@@ -5,30 +5,26 @@ Cette extension se charge dans la version Unity Linux via BepInEx (pas dans
 Corrupted Academy). Santé & Familles place son accès dans la barre supérieure,
 avant « Nobody » et à l'écart du compteur d'argent. Son panneau bloque le
 traitement des clics par les modules UI du jeu tant qu'il est ouvert et utilise
-un fond opaque pour garder le texte lisible. Les vignettes du planning Travail /
-Repos sont désormais gérées par un module BepInEx séparé :
-`release/VenusClubPlanningPortraits.dll`. Ce module repère les composants de
-chaque carte, retrouve l'image associée à la fille et réapplique sa vignette
-pendant la mise à jour du planning. Ses lignes `VIGNETTE_MAP` dans le journal
-BepInEx donnent fille, dossier, source et résultat de chaque association. Le
-correctif précédent n'a pas résolu le problème signalé et ce module séparé doit
-encore être vérifié en jeu; ne pas considérer les miniatures comme validées.
+un fond opaque pour garder le texte lisible. Sur l'écran Travail/Repos, les
+interventions de l'extension sur les miniatures ont été retirées : le jeu reprend
+son affectation native. L'installateur sauvegarde et désactive l'ancienne DLL
+expérimentale `VenusClubPlanningPortraits`, si elle est encore installée.
 
-L'installateur `installer-sante-famille.sh` installe les deux DLL et conserve les
-anciennes en fichiers `.bak`. Les chemins locaux des images et vidéos sont
-résolus sans tenir compte de la casse. La lecture vidéo conserve un chemin
-absolu Linux; les fichiers non vidéo sont retirés des galeries et les choix sont
-triés de façon stable. Les vidéos WebM peuvent être converties en MP4 sans
-supprimer les originaux avec `../convert-girlpack-webm-linux.sh`. Le lanceur
-Linux principal démarre les extensions. Dans le club, le bouton Santé & Familles
-ouvre le panneau de gestion. Le plugin réutilise à l'exécution les textures
-fuchsia/vert/argent déjà chargées par le jeu et embarque quatre icônes maison
-(grossesse, pilule, cocktail lacté, collecte de lait). Certains clients affichent
-une demande spéciale de fille enceinte ou allaitante; le joueur choisit ensuite
-manuellement une fille compatible dans l'interface du jeu. L'intégration des
-choix dans les dialogues à portraits est encore à valider en scène; voir
-`ORIENTATION_INTERFACE.txt`. Un parcours de test Linux Mint se trouve dans
-`TESTER_LINUX_MINT.txt`.
+Le plugin normalise les chemins Linux et accepte les extensions vidéo courantes
+pour la galerie. Comme les décodeurs Unity ne prennent pas en charge tous les
+conteneurs et codecs, le script `../convert-girlpack-webm-linux.sh` crée, à côté
+de chaque vidéo décodable par FFmpeg, une copie MP4 H.264/AAC compatible; les
+originaux restent intacts. Cela couvre WebM et les autres formats courants listés
+dans le script, mais un fichier corrompu ou un codec que FFmpeg ne sait pas lire
+ne peut pas être réparé automatiquement. Le lanceur Linux principal démarre
+l'extension. Dans le club, le bouton Santé & Familles ouvre le panneau de
+gestion. Le plugin réutilise à l'exécution les textures fuchsia/vert/argent déjà
+chargées par le jeu et embarque quatre icônes maison (grossesse, pilule, cocktail
+lacté, collecte de lait). Certains clients affichent une demande spéciale de
+fille enceinte ou allaitante; le joueur choisit ensuite manuellement une fille
+compatible dans l'interface du jeu. L'intégration des choix dans les dialogues
+à portraits est encore à valider en scène; voir `ORIENTATION_INTERFACE.txt`.
+Un parcours de test Linux Mint se trouve dans `TESTER_LINUX_MINT.txt`.
 
 Grossesse et choix
 ------------------
@@ -101,11 +97,15 @@ Pour ajouter le plugin à un portage déjà converti, sans reconvertir le jeu :
 Pour compiler depuis les sources :
   ./build.sh /chemin/vers/VenusClub-Linux/BepInEx/core
 
-Si certaines vidéos WebM restent illisibles par le décodeur Unity Linux,
-installe ffmpeg puis crée des copies MP4 à côté des fichiers originaux :
+Pour créer des copies lisibles des vidéos WebM et d'autres formats courants,
+installe FFmpeg puis lance le convertisseur (les originaux ne sont pas remplacés) :
+  sudo apt update
   sudo apt install ffmpeg
   ../convert-girlpack-webm-linux.sh /chemin/vers/VenusClub-Linux
-Le script conserve les WebM et ne remplace pas les MP4 déjà présents.
+Le convertisseur produit des MP4 H.264/AAC avec le suffixe `.vchh.mp4`; le jeu
+les utilise en priorité. La compatibilité concerne les vidéos que la version
+installée de FFmpeg peut décoder; aucune extension ne peut garantir la lecture
+d'un fichier corrompu ou d'un codec absent de FFmpeg.
 
 Le SDK .NET 8 est requis uniquement pour une compilation locale. Sous Linux
 Mint, les scripts Bash et le lanceur Linux s'utilisent comme sur Ubuntu; entoure

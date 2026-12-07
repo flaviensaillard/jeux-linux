@@ -39,26 +39,18 @@ jobs:
           --output "$RUNNER_TEMP/plugin"
           -p:BepInExDir="$RUNNER_TEMP/bepinex/BepInEx/core"
           -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.dll"
-      - name: Build standalone planning portraits plugin
-        run: >-
-          dotnet build portage-linux-vchh/venusclub-health-addon/PlanningPortraits/PlanningPortraits.csproj
-          --configuration Release
-          --output "$RUNNER_TEMP/planning-portraits"
-          -p:BepInExDir="$RUNNER_TEMP/bepinex/BepInEx/core"
-          -p:UnityCoreStubPath="$RUNNER_TEMP/unity-stub/UnityEngine.dll"
-      - name: Verify and stage distributable DLLs
+      - name: Verify and stage distributable DLL
         run: |
           test -s "$RUNNER_TEMP/plugin/VenusClubHealth.dll"
-          test -s "$RUNNER_TEMP/planning-portraits/VenusClubPlanningPortraits.dll"
           mkdir -p portage-linux-vchh/venusclub-health-addon/release
           cp "$RUNNER_TEMP/plugin/VenusClubHealth.dll" portage-linux-vchh/venusclub-health-addon/release/VenusClubHealth.dll
-          cp "$RUNNER_TEMP/planning-portraits/VenusClubPlanningPortraits.dll" portage-linux-vchh/venusclub-health-addon/release/VenusClubPlanningPortraits.dll
+          rm -f portage-linux-vchh/venusclub-health-addon/release/VenusClubPlanningPortraits.dll
       - name: Publish compiled DLL on the current branch
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add portage-linux-vchh/venusclub-health-addon/release/VenusClubHealth.dll \
+          git add -A portage-linux-vchh/venusclub-health-addon/release/VenusClubHealth.dll \
             portage-linux-vchh/venusclub-health-addon/release/VenusClubPlanningPortraits.dll
           if git diff --cached --quiet; then
             echo "Compiled DLL is already current."
@@ -72,8 +64,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: VenusClubHealth-Linux
-          path: |
-            ${{ runner.temp }}/plugin/VenusClubHealth.dll
-            ${{ runner.temp }}/planning-portraits/VenusClubPlanningPortraits.dll
+          path: ${{ runner.temp }}/plugin/VenusClubHealth.dll
           if-no-files-found: error
           retention-days: 30
