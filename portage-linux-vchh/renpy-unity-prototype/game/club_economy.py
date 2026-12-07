@@ -1,8 +1,9 @@
 """Small, testable club-management simulation used by the Ren'Py prototype.
 
 Rules are reconstructed from Assembly-CSharp.dll and Unity's Improvement/Policy
-TextAssets. Values not present in the extracted public data (notably the numeric
-salary constants and booth payout formula) are explicitly approximate.
+TextAssets. Core booth payout and policy modifiers are reconstructed from IL;
+optional systems absent from this prototype (crime services, costumes, investor
+synergies) are omitted, while unsourced daily salary constants remain approximate.
 """
 from __future__ import annotations
 
@@ -244,9 +245,7 @@ def _accepts_performance(state, girl, work_id):
 
     # InvestmentsClass.TotalValue(15) is -1 per level; AcceptsPerformance
     # subtracts that value from its openness offset, reducing the threshold.
-    investment_levels = state.get("investment_levels", {})
-    investment_value = -sum(int(level) for key, level in investment_levels.items()
-                            if str(key) == "15")
+    investment_value = _unity_investment_total_value(state, 15)
     openness_offset = UNITY_POWER_10_OPENNESS_OFFSET if int(girl.get("power", 0)) == 10 else 0.0
     openness_offset -= investment_value
     threshold = UNITY_MIN_OPENNESS_BY_WORK[work_id] - openness_offset
@@ -513,6 +512,15 @@ UNITY_ASK_HELP_SECONDS = 10.0
 UNITY_CLIENT_HAPPINESS_MIN = 30.0
 UNITY_CLIENT_HAPPINESS_MAX = 60.0
 UNITY_HELP_HAPPINESS_BOOST = 20.0
+UNITY_HELP_IMPROVEMENT_HAPPINESS_BOOST = 10.0
+UNITY_MAX_CLIENT_HAPPINESS_UPGRADE_BONUS = 50.0
+UNITY_MAX_CLIENT_HAPPINESS_UPGRADES = (
+    "bar", "cigarette_dispenser", "pharmacy", "condom_dispenser",
+)
+UNITY_HELP_UPGRADE_BY_TYPE = {
+    "cigarettes": "cigarette_dispenser", "boissons": "bar",
+    "préservatif": "condom_dispenser", "stimulants": "pharmacy",
+}
 UNITY_WRONG_HELP_HAPPINESS_LOSS = 20.0
 UNITY_EARN_TICK_SECONDS = 1.0
 UNITY_ENERGY_LOSS_PER_EARN_TICK = 1.0
@@ -522,13 +530,23 @@ UNITY_BASE_EARNINGS = {
     "dance": 12, "pose": 13, "foreplay": 14,
     "oral": 15, "sex": 16, "group": 17,
 }
-# Unity's initial policy multipliers are 0.8. Per-policy income and
-# happiness increments are intentionally not mapped until policy-name/IL crosswalk
-# is complete; do not guess which of the prototype's grouped policy ids apply.
-UNITY_POLICY_HAPPINESS_MULTIPLIER = {
-    "dance": 0.8, "pose": 0.8, "foreplay": 0.8,
-    "oral": 0.8, "sex": 0.8, "group": 0.8,
+# StaticFunctions.BuildPoliciessModifiers maps exactly these bought policy names
+# to +1 base earnings and +0.1 PoliciesMultiplier for their act family.
+UNITY_EARNINGS_INVESTMENT_TYPE = {
+    "dance": 0, "pose": 1, "foreplay": 2,
+    "oral": 3, "sex": 4, "group": 5,
 }
+UNITY_POLICY_EARNINGS_BONUSES = {
+    "dance": ("dance_closer", "dance_topless"),
+    "pose": ("solo_fingering", "toys_masturbation"),
+    "foreplay": ("footjob", "titsjob"),
+    "oral": ("deepthroat", "facefuck"),
+    "sex": ("anal", "back_vaginal"),
+    "group": ("foursome", "orgy"),
+}
+UNITY_POLICY_HAPPINESS_MULTIPLIER_BASE = 0.8
+UNITY_POLICY_HAPPINESS_INCREASE = 0.1
+UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL = 0.025
 UNITY_EARN_SKILL_MULTIPLIER = 0.15
 UNITY_EARN_POPULARITY_MULTIPLIER = 0.1
 UNITY_EARN_HAPPINESS_MULTIPLIER = 0.1
@@ -590,6 +608,61 @@ def _unity_client_type(state, rng):
     return max(0, floor(rng.uniform(0.0, 60.0) / 30.0))
 
 
+def _unity_investment_total_value(state, investment_type):
+    """Reproduce InvestmentsClass.TotalValue for the aggregate levels in state."""
+    # IL aliases these legacy selector values before the switch.
+    normalized_type = {0: 1, 2: 3, 4: 5}.get(int(investment_type), int(investment_type))
+    levels = sum(int(level) for kind, level
+                 in state.get("investment_levels", {}).items()
+                 if int(kind) == normalized_type)
+    per_level = {
+        1: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        3: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        5: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        6: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        7: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        8: 0.05,
+        9: UNITY_INVESTMENT_INCOME_VALUE_PER_LEVEL,
+        10: 1.0,
+        11: 0.005,
+        12: 0.2,
+        13: 20.0,
+        14: 3.0,
+        15: -1.0,
+        17: 5.0,
+    }
+    if normalized_type == 16:
+        # The IL returns 1 * 0.9 once for each level, not a linear sum.
+        return 0.9 ** levels
+    return per_level.get(normalized_type, 0.0) * levels
+
+
+def _unity_client_happiness_max(state):
+    bonus = _unity_investment_total_value(state, 13)
+    for upgrade_id in UNITY_MAX_CLIENT_HAPPINESS_UPGRADES:
+        upgrade = UPGRADE_BY_ID[upgrade_id]
+        if int(state.get("upgrades", {}).get(upgrade_id, 0)) >= upgrade["max"]:
+            bonus += UNITY_MAX_CLIENT_HAPPINESS_UPGRADE_BONUS
+    return 200.0 + bonus
+
+
+def _add_unity_client_happiness(state, client, amount):
+    client["happiness"] = min(
+        _unity_client_happiness_max(state),
+        max(0.0, float(client.get("happiness", 0)) + float(amount)),
+    )
+    return client["happiness"]
+
+
+def _unity_help_happiness_amount(state, help_type):
+    upgrade_id = UNITY_HELP_UPGRADE_BY_TYPE[help_type]
+    level = int(state.get("upgrades", {}).get(upgrade_id, 0))
+    max_level = UPGRADE_BY_ID[upgrade_id]["max"]
+    extra_levels = max(0, min(level - 1, max_level - 2))
+    return UNITY_HELP_HAPPINESS_BOOST + (
+        UNITY_HELP_IMPROVEMENT_HAPPINESS_BOOST * extra_levels)
+
+
 def _unity_earnings_tick(state, girl, client, work, rng):
     """Core BoothGameClientEnd.EarnMoney formula, omitting unavailable game systems."""
     power = int(girl.get("power", 0))
@@ -600,9 +673,13 @@ def _unity_earnings_tick(state, girl, client, work, rng):
             client_type += 1
             client["client_type"] = client_type
 
-    # BaseMoneyAmount includes the Unity investment modifier; the current model
-    # has no faithful Investment.TotalValue(0) data, so its default is zero.
+    policy_ids = set(state.get("policies", ()))
     base_amount = UNITY_BASE_EARNINGS[work["id"]]
+    base_amount += sum(policy_id in policy_ids
+                       for policy_id in UNITY_POLICY_EARNINGS_BONUSES[work["id"]])
+    # BaseMoneyAmount selects the investment bucket by favoriteSexAct.
+    base_amount += _unity_investment_total_value(
+        state, UNITY_EARNINGS_INVESTMENT_TYPE[work["id"]])
     skill = float(girl.get("skills", {}).get(work["skill"], 0))
     base_amount += skill * UNITY_EARN_SKILL_MULTIPLIER
     base_amount += float(girl.get("popularity", 0)) * UNITY_EARN_POPULARITY_MULTIPLIER
@@ -637,7 +714,10 @@ def _unity_skill_gain(girl, work, rng):
 
 
 def _unity_happiness_gain(state, girl, client, work):
-    multiplier = UNITY_POLICY_HAPPINESS_MULTIPLIER[work["id"]]
+    policy_ids = set(state.get("policies", ()))
+    multiplier = UNITY_POLICY_HAPPINESS_MULTIPLIER_BASE + (
+        UNITY_POLICY_HAPPINESS_INCREASE * sum(
+            policy_id in policy_ids for policy_id in UNITY_POLICY_EARNINGS_BONUSES[work["id"]]))
     skill = int(girl.get("skills", {}).get(work["skill"], 0))
     gain = (0.5 * (int(girl.get("popularity", 0)) * 3 // 2 + skill)
             * UNITY_HAPPINESS_GAIN_MULTIPLIER * multiplier + UNITY_HAPPINESS_BASE_GAIN)
@@ -648,7 +728,7 @@ def _unity_happiness_gain(state, girl, client, work):
         gain *= 1.0 + 0.1 * int(client.get("client_group", 0))
     elif power == 25:
         gain *= 2.0
-    client["happiness"] = min(200.0, float(client.get("happiness", 0)) + gain)
+    _add_unity_client_happiness(state, client, gain)
     return gain
 
 
@@ -722,8 +802,7 @@ def assign_night_girl(state, girl_id, booth_index, rng=None):
     if not _accepts_performance(state, girl, work["id"]):
         required = max(0.0, UNITY_MIN_OPENNESS_BY_WORK[work["id"]]
                        - (UNITY_POWER_10_OPENNESS_OFFSET if int(girl.get("power", 0)) == 10 else 0.0)
-                       - sum(int(level) for key, level in state.get("investment_levels", {}).items()
-                             if str(key) == "15"))
+                       + _unity_investment_total_value(state, 15))
         night["message"] = "%s n'a pas assez d'ouverture : %.1f requis." % (
             girl["name"], required)
         return False
@@ -778,11 +857,12 @@ def help_night_client(state, booth_index, supplied, rng=None):
     if supplied not in available_night_help(state):
         return False
     if supplied == client["help_type"]:
-        client["happiness"] = min(200.0, client["happiness"] + UNITY_HELP_HAPPINESS_BOOST)
+        _add_unity_client_happiness(
+            state, client, _unity_help_happiness_amount(state, supplied))
         client["dialogue"] = "Merci, c'est exactement ce qu'il me fallait."
         _night_log(night, "Vous apportez %s à %s." % (supplied, client["name"]))
     else:
-        client["happiness"] = max(0.0, client["happiness"] - UNITY_WRONG_HELP_HAPPINESS_LOSS)
+        _add_unity_client_happiness(state, client, -UNITY_WRONG_HELP_HAPPINESS_LOSS)
         client["dialogue"] = "Ce n'est pas ce que j'avais demandé."
         _night_log(night, "%s reçoit le mauvais service auxiliaire." % client["name"])
     client["attention"] = False
@@ -897,6 +977,8 @@ def tick_night(state, seconds=0.25, rng=None):
                 maid_level = int(state.get("upgrades", {}).get("maid", 0))
                 energy_loss = UNITY_ENERGY_LOSS_PER_EARN_TICK * (
                     1.0 - UNITY_MAID_ENERGY_LOSS_REDUCTION * maid_level)
+                if int(girl.get("power", 0)) == 9:
+                    energy_loss *= 0.5
                 girl["energy"] = max(0.0, girl["energy"] - energy_loss)
                 girl["openness"] = min(100.0, girl["openness"] + UNITY_OPENNESS_GAIN_PER_EARN_TICK)
             if client["session_left"] <= 1e-8:

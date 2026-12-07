@@ -31,8 +31,13 @@ from club_economy import (
     _accepts_performance,
     _can_do_performance,
     _unity_client_type,
+    _unity_client_happiness_max,
     _unity_earnings_tick,
+    _unity_help_happiness_amount,
     _unity_happiness_gain,
+    _unity_investment_total_value,
+    UNITY_POLICY_EARNINGS_BONUSES,
+    UNITY_EARNINGS_INVESTMENT_TYPE,
     _unity_skill_gain,
     WORK_TYPES,
     work_all,
@@ -142,6 +147,33 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertIsNone(self.state["night"]["booths"][0]["client"])
         self.assertGreaterEqual(self.state["night"]["missed"], 1)
 
+    def test_unity_investment_total_value_aliases_and_nonlinear_levels(self):
+        self.state["investment_levels"].update({
+            "1": 2, "3": 1, "8": 2, "13": 1, "15": 3, "16": 2,
+        })
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 0), 0.05)
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 2), 0.025)
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 8), 0.1)
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 13), 20.0)
+        self.assertEqual(_unity_investment_total_value(self.state, 15), -3.0)
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 16), 0.81)
+
+    def test_unity_base_money_amount_selects_act_specific_investments(self):
+        self.assertEqual(UNITY_EARNINGS_INVESTMENT_TYPE, {
+            "dance": 0, "pose": 1, "foreplay": 2,
+            "oral": 3, "sex": 4, "group": 5,
+        })
+
+    def test_unity_policy_bonus_crosswalk_matches_policy_modifier_builder(self):
+        self.assertEqual(UNITY_POLICY_EARNINGS_BONUSES, {
+            "dance": ("dance_closer", "dance_topless"),
+            "pose": ("solo_fingering", "toys_masturbation"),
+            "foreplay": ("footjob", "titsjob"),
+            "oral": ("deepthroat", "facefuck"),
+            "sex": ("anal", "back_vaginal"),
+            "group": ("foursome", "orgy"),
+        })
+
     def test_unity_client_type_defaults_to_uniform_value_binned_by_thirty(self):
         class FixedRange:
             def __init__(self, value):
@@ -162,10 +194,13 @@ class ClubEconomyTests(unittest.TestCase):
         client = {"client_type": 0, "client_group": 0, "happiness": 30.0}
         self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 8)
         self.state["policies"].extend(("dance_closer", "dance_topless"))
-        # Policy-to-income increments remain unassigned pending the exact IL crosswalk.
-        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 8)
+        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 9)
         girl["power"] = 25
-        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 16)
+        self.assertEqual(_unity_earnings_tick(self.state, girl, client, work, random.Random(1)), 18)
+        self.state["investment_levels"]["1"] = 4
+        self.assertAlmostEqual(_unity_investment_total_value(self.state, 0), 0.1)
+        self.state["investment_levels"]["13"] = 2
+        self.assertEqual(_unity_investment_total_value(self.state, 13), 40.0)
 
     def test_unity_happiness_gain_uses_skill_popularity_and_policy_multiplier(self):
         girl = self.state["staff"][0]
@@ -174,6 +209,33 @@ class ClubEconomyTests(unittest.TestCase):
         gain = _unity_happiness_gain(self.state, girl, client, work)
         self.assertAlmostEqual(gain, 1.28)
         self.assertAlmostEqual(client["happiness"], 41.28)
+        self.assertEqual(UNITY_POLICY_EARNINGS_BONUSES["dance"],
+                         ("dance_closer", "dance_topless"))
+        self.state["policies"].append("dance_closer")
+        policy_gain = _unity_happiness_gain(self.state, girl, client, work)
+        self.assertGreater(policy_gain, gain)
+
+    def test_unity_happiness_cap_includes_investment_and_max_level_upgrade_bonus(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"client_group": 0, "happiness": 219.0}
+        self.state["investment_levels"]["13"] = 1
+        _unity_happiness_gain(self.state, girl, client, work)
+        self.assertEqual(client["happiness"], 220.0)
+        self.state["upgrades"]["bar"] = 5
+        self.assertEqual(_unity_client_happiness_max(self.state), 270.0)
+        client["happiness"] = 269.9
+        _unity_happiness_gain(self.state, girl, client, work)
+        self.assertEqual(client["happiness"], 270.0)
+
+    def test_unity_help_improvements_change_happiness_amount_at_exact_levels(self):
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 20.0)
+        self.state["upgrades"]["bar"] = 1
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 20.0)
+        self.state["upgrades"]["bar"] = 4
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 50.0)
+        self.state["upgrades"]["bar"] = 5
+        self.assertEqual(_unity_help_happiness_amount(self.state, "boissons"), 50.0)
 
     def test_unity_happiness_increases_only_when_stat_roll_succeeds(self):
         class HighRoll:
@@ -203,6 +265,18 @@ class ClubEconomyTests(unittest.TestCase):
         before = girl["energy"]
         tick_night(self.state, 1.0, rng)
         self.assertAlmostEqual(girl["energy"], before - 0.95)
+
+    def test_power_nine_halves_booth_energy_loss(self):
+        girl = self.state["staff"][0]
+        girl["power"] = 9
+        girl["working"] = True
+        rng = random.Random(52)
+        self.assertTrue(start_night(self.state, rng))
+        tick_night(self.state, UNITY_CLIENT_FIRST_SECONDS, rng)
+        self.assertTrue(assign_night_girl(self.state, girl["id"], 0, rng))
+        before = girl["energy"]
+        tick_night(self.state, 1.0, rng)
+        self.assertAlmostEqual(girl["energy"], before - 0.5)
 
     def test_night_assignment_respects_unity_policy_category_gate(self):
         girl = self.state["staff"][0]
