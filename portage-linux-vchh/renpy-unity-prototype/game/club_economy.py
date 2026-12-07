@@ -560,6 +560,11 @@ UNITY_EARN_CLIENT_MULTIPLIER_PER_TYPE = 0.01
 UNITY_HAPPINESS_GAIN_MULTIPLIER = 0.025
 UNITY_HAPPINESS_BASE_GAIN = 0.2
 UNITY_STAT_GAIN_CHANCE_THRESHOLD = 90
+UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO = 0.006
+UNITY_REPUTATION_MAX = 100.0
+UNITY_REPUTATION_INVESTMENT_TYPE = 9
+UNITY_FINISHER_POPULARITY_GAIN = 1.0
+UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE = 12
 
 
 def _night_log(night, text):
@@ -594,6 +599,7 @@ def start_night(state, rng=None):
         "satisfied": 0,
         "missed": 0,
         "gross": 0,
+        "reputation_gain": 0.0,
         "earnings_by_girl": {girl["id"]: 0 for girl in workers},
         "clients_by_girl": {girl["id"]: 0 for girl in workers},
         "events": ["La nuit commence : %d secondes pour gérer les cabines." % int(
@@ -746,6 +752,35 @@ def _unity_happiness_gain(state, girl, client, work):
         gain *= 2.0
     _add_unity_client_happiness(state, client, gain)
     return gain
+
+
+def _unity_finisher_popularity_gain(state, girl, rng):
+    """FinisherButtonsCommon's guaranteed plus fractional popularity increment."""
+    value = 2.0 + _unity_investment_total_value(
+        state, UNITY_FINISHER_POPULARITY_INVESTMENT_TYPE)
+    if int(girl.get("power", 0)) == 12:
+        value *= 2.0
+    guaranteed = floor(value) * UNITY_FINISHER_POPULARITY_GAIN
+    fraction = value - floor(value)
+    bonus = 1 if fraction > 0.0 and rng.uniform(0.0, 1.0) < fraction else 0
+    old_popularity = int(girl.get("popularity", 0))
+    girl["popularity"] = min(100, old_popularity + int(guaranteed) + bonus)
+    return girl["popularity"] - old_popularity
+
+
+def _unity_reputation_gain(state, girl, client, work):
+    """EarnReputation formula from BoothGameClientEnd.Update (without costumes)."""
+    act_multiplier = 1.0 + _unity_investment_total_value(
+        state, UNITY_EARNINGS_INVESTMENT_TYPE[work["id"]])
+    multiplier = UNITY_CLIENT_HAPPINESS_TRANSFER_RATIO * act_multiplier
+    multiplier *= 1.0 + _unity_investment_total_value(
+        state, UNITY_REPUTATION_INVESTMENT_TYPE)
+    power = int(girl.get("power", 0))
+    if power == 12:
+        multiplier *= 1.5
+    elif power == 25:
+        multiplier *= 2.0
+    return float(client.get("happiness", 0)) * multiplier
 
 
 def _spawn_night_client(state, rng):
@@ -917,9 +952,12 @@ def _complete_night_session(state, booth_index, rng):
     quality = max(0, min(100, int(skill * .60 + girl["popularity"] * .25 + girl["openness"] * .15)))
     night["served"] += 1
     night["clients_by_girl"][girl["id"]] = night["clients_by_girl"].get(girl["id"], 0) + 1
+    # The prototype auto-completes the finisher; apply Unity's common finisher
+    # rewards, but not the optional favorite-finisher bonus.
+    _unity_finisher_popularity_gain(state, girl, rng)
+    night["reputation_gain"] += _unity_reputation_gain(state, girl, client, work)
     if quality + rng.randint(-8, 8) >= 45:
         night["satisfied"] += 1
-        girl["popularity"] = min(100, girl["popularity"] + 1)
         _night_log(night, "%s est satisfait de la prestation de %s." % (client["name"], girl["name"]))
     else:
         _night_log(night, "%s quitte la cabine sans être pleinement satisfait." % client["name"])
@@ -1040,10 +1078,11 @@ def end_night(state, early=False):
             girl["energy"] = min(girl["max_energy"], girl["energy"] + 25)
         girl["working"] = False
         girl.pop("night_booth", None)
-    rep_gain = night["satisfied"]
+    rep_gain = float(night.get("reputation_gain", 0.0))
     net = int(night["gross"] - payroll)
     state["money"] += net
-    state["reputation"] += rep_gain
+    state["reputation"] = min(UNITY_REPUTATION_MAX,
+                               float(state["reputation"]) + rep_gain)
     state["total_clients"] += night["served"]
     state["day"] += 1
     state["lessons_used"] = 0

@@ -33,9 +33,11 @@ from club_economy import (
     _unity_client_type,
     _unity_client_happiness_max,
     _unity_earnings_tick,
+    _unity_finisher_popularity_gain,
     _unity_help_happiness_amount,
     _unity_openness_gain,
     _unity_happiness_gain,
+    _unity_reputation_gain,
     _unity_investment_total_value,
     UNITY_POLICY_EARNINGS_BONUSES,
     UNITY_EARNINGS_INVESTMENT_TYPE,
@@ -189,6 +191,36 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(low_roll.asserted_range, (0.0, 60.0))
         self.assertEqual(_unity_client_type(self.state, FixedRange(59.9)), 1)
 
+    def test_unity_finisher_grants_base_popularity_and_fractional_investment_bonus(self):
+        class FixedRange:
+            def __init__(self, value):
+                self.value = value
+
+            def uniform(self, low, high):
+                self.asserted_range = (low, high)
+                return self.value
+
+        girl = self.state["staff"][0]
+        girl["popularity"] = 40
+        self.assertEqual(_unity_finisher_popularity_gain(self.state, girl, random.Random(1)), 2)
+        self.state["investment_levels"]["12"] = 1
+        self.assertEqual(_unity_finisher_popularity_gain(self.state, girl, FixedRange(0.1)), 3)
+        girl["power"] = 12
+        self.assertEqual(_unity_finisher_popularity_gain(self.state, girl, FixedRange(0.3)), 5)
+
+    def test_unity_reputation_transfer_uses_happiness_investments_and_power(self):
+        girl = self.state["staff"][0]
+        work = next(item for item in WORK_TYPES if item["id"] == "dance")
+        client = {"happiness": 100.0}
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), 0.6)
+        self.state["investment_levels"].update({"1": 2, "9": 1})
+        expected = 100.0 * 0.006 * (1.0 + 0.05) * (1.0 + 0.025)
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected)
+        girl["power"] = 12
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected * 1.5)
+        girl["power"] = 25
+        self.assertAlmostEqual(_unity_reputation_gain(self.state, girl, client, work), expected * 2.0)
+
     def test_unity_earnings_tick_uses_client_type_and_girl_stats(self):
         girl = self.state["staff"][0]
         work = next(item for item in WORK_TYPES if item["id"] == "dance")
@@ -281,6 +313,16 @@ class ClubEconomyTests(unittest.TestCase):
         before = girl["energy"]
         tick_night(self.state, 1.0, rng)
         self.assertAlmostEqual(girl["energy"], before - 0.95)
+
+    def test_night_report_applies_fractional_unity_reputation_transfer_with_cap(self):
+        girl = self.state["staff"][0]
+        girl["working"] = True
+        self.state["reputation"] = 99.8
+        self.assertTrue(start_night(self.state, random.Random(20)))
+        self.state["night"]["reputation_gain"] = 0.5
+        report = end_night(self.state, early=True)
+        self.assertAlmostEqual(report["reputation_gain"], 0.5)
+        self.assertEqual(self.state["reputation"], 100.0)
 
     def test_power_nine_halves_booth_energy_loss(self):
         girl = self.state["staff"][0]
