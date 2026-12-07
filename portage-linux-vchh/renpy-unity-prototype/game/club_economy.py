@@ -20,26 +20,26 @@ WORK_TYPES = [
     {"id": "group", "label": "Groupe", "skill": "group", "category": "group"},
 ]
 WORK_LABELS = {item["id"]: item["label"] for item in WORK_TYPES}
-# Catalog prices and levels are read from the existing Unity Improvement TextAssets.
+# Costs and level caps copied from Unity's Improvement TextAssets.
 UPGRADES = [
-    {"id": "new_booths", "name": "Nouvelles cabines", "desc": "+1 cabine active par niveau.", "money": [500, 2000, 5000, 10000], "max": 4},
-    {"id": "bar", "name": "Bar & boissons", "desc": "Débloque progressivement le service des boissons.", "money": [300, 2500, 5000, 8000, 15000], "max": 5},
-    {"id": "cigarette_dispenser", "name": "Distributeur de cigarettes", "desc": "Débloque les cigarettes demandées par les clients.", "money": [300, 2500, 5000, 8000, 15000], "max": 5},
-    {"id": "condom_dispenser", "name": "Distributeur de préservatifs", "desc": "Débloque des services de protection.", "money": [400, 1800, 4000, 8000], "max": 4},
-    {"id": "pharmacy", "name": "Pharmacie / stimulants", "desc": "Débloque progressivement la pharmacie du club.", "money": [800, 2500, 6000, 12000], "max": 4},
-    {"id": "security", "name": "Sécurité du club", "desc": "Réduit les incidents et plaintes.", "money": [800, 2000, 5000, 10000], "max": 4},
-    {"id": "advertisements", "name": "Publicité", "desc": "Augmente progressivement la réputation du club.", "money": [750, 3000, 6000, 10000], "max": 4},
-    {"id": "lounge", "name": "Salon privé", "desc": "Débloque les leçons privées quotidiennes.", "money": [750, 4000, 8000, 15000, 20000], "max": 5},
-    {"id": "dressing_room", "name": "Loges & repos", "desc": "Améliore la récupération d'énergie.", "money": [1000, 2500, 6000, 10000, 15000], "max": 5},
-    {"id": "maid", "name": "Femmes de chambre", "desc": "Réduit progressivement la fatigue des prestations.", "money": [750, 3000, 6000, 12000, 20000], "max": 5},
-    {"id": "wardrobe", "name": "Garde-robe du club", "desc": "Débloque des costumes et leurs paliers.", "money": [600, 2500, 6000], "max": 3},
+    {"id": "new_booths", "name": "Nouvelles cabines", "desc": "+1 cabine active par niveau.", "money": [500, 2000, 5000, 10000], "influence": [0, 0, 10, 10], "connections": [0, 0, 0, 10], "max": 4},
+    {"id": "bar", "name": "Bar & boissons", "desc": "Débloque progressivement le service des boissons.", "money": [300, 2500, 5000, 8000, 15000], "influence": [0, 0, 0, 10, 10], "connections": [0, 0, 0, 0, 10], "max": 5},
+    {"id": "cigarette_dispenser", "name": "Distributeur de cigarettes", "desc": "Débloque les cigarettes demandées par les clients.", "money": [300, 2500, 5000, 8000, 15000], "influence": [0, 0, 0, 10, 10], "connections": [0, 0, 0, 0, 10], "max": 5},
+    {"id": "condom_dispenser", "name": "Distributeur de préservatifs", "desc": "Débloque des services de protection.", "money": [300, 2500, 5000, 8000, 15000], "influence": [0, 0, 0, 10, 5], "connections": [0, 0, 0, 0, 10], "max": 5},
+    {"id": "pharmacy", "name": "Pharmacie / stimulants", "desc": "Débloque progressivement la pharmacie du club.", "money": [300, 2500, 5000, 8000, 15000], "influence": [0, 0, 0, 10, 10], "connections": [0, 0, 0, 0, 10], "max": 5},
+    {"id": "security", "name": "Sécurité du club", "desc": "Réduit le temps d’acquisition des clients.", "money": [800, 2000, 5000, 10000], "influence": [0, 0, 10, 15], "connections": [0, 0, 0, 10], "max": 4},
+    {"id": "advertisements", "name": "Publicité", "desc": "Augmente progressivement la réputation du club.", "money": [750, 3000, 6000, 10000], "influence": [0, 0, 10, 10], "connections": [0, 0, 0, 10], "max": 4},
+    {"id": "lounge", "name": "Salon privé", "desc": "Débloque les leçons privées quotidiennes.", "money": [750, 4000, 8000, 15000, 20000], "influence": [0, 0, 0, 10, 10], "connections": [0, 0, 0, 0, 5], "max": 5},
+    {"id": "dressing_room", "name": "Loges & repos", "desc": "Améliore la récupération d'énergie.", "money": [1000, 2500, 6000, 10000, 15000], "influence": [0, 0, 10, 10, 10], "connections": [0, 0, 0, 10, 10], "max": 5},
+    {"id": "maid", "name": "Femmes de chambre", "desc": "Réduit progressivement la fatigue des prestations.", "money": [750, 3000, 6000, 12000, 20000], "influence": [0, 0, 10, 20, 30], "connections": [0, 0, 0, 0, 10], "max": 5},
+    {"id": "wardrobe", "name": "Garde-robe du club", "desc": "Débloque des costumes et leurs paliers.", "money": [1000, 2000, 8000], "influence": [0, 5, 10], "connections": [0, 0, 5], "max": 3},
     {"id": "secretary", "name": "Secrétariat du club", "desc": "Renforce l'influence et les connexions quotidiennes.", "money": [750, 2500, 5000, 10000], "max": 4},
-    {"id": "personal_study", "name": "Bureau d'étude personnel", "desc": "Augmente le nombre de leçons/interactions quotidiennes.", "money": [600, 2000, 5000], "max": 3},
-    {"id": "personal_coach", "name": "Coach personnel", "desc": "Débloque les compétences pour les dates avec Nicole.", "money": [800, 2400, 5500], "max": 3},
-    {"id": "waitresses_costumes", "name": "Tenues des serveuses", "desc": "Améliore l'influence et la satisfaction des clients.", "money": [1500, 3500, 6500, 10000], "max": 4},
+    {"id": "personal_study", "name": "Bureau d'étude personnel", "desc": "Augmente le nombre de leçons/interactions quotidiennes.", "money": [5000, 10000, 15000, 20000], "max": 4},
+    {"id": "personal_coach", "name": "Coach personnel", "desc": "Débloque les compétences pour les dates avec Nicole.", "money": [1000, 5000, 10000, 15000], "max": 4},
+    {"id": "waitresses_costumes", "name": "Tenues des serveuses", "desc": "Améliore l'influence et la satisfaction des clients.", "money": [2500, 5000, 5000, 5000, 7500, 10000], "max": 6},
     {"id": "level_up", "name": "Niveau du club", "desc": "Débloque les paliers d’améliorations et augmente le niveau effectif du club.", "money": [0, 3000, 10000, 15000, 20000], "influence": [0, 0, 10, 40, 40], "connections": [0, 0, 0, 0, 10], "max": 5},
-    {"id": "broker", "name": "Réseau d’intermédiaires", "desc": "Débloque les placements et échanges de ressources.", "money": [1500], "max": 1},
-    {"id": "kitchen", "name": "Cuisine", "desc": "+5 énergie maximale par niveau (donnée Unity).", "money": [600, 2000, 6000, 10000, 15000], "max": 5},
+    {"id": "broker", "name": "Réseau d’intermédiaires", "desc": "Débloque les courtiers.", "money": [0], "connections": [3], "max": 1},
+    {"id": "kitchen", "name": "Cuisine", "desc": "+5 énergie maximale par niveau.", "money": [600, 2000, 6000, 10000, 15000], "influence": [0, 0, 10, 10, 20], "connections": [0, 0, 0, 10, 10], "max": 5},
 ]
 UPGRADE_BY_ID = {item["id"]: item for item in UPGRADES}
 

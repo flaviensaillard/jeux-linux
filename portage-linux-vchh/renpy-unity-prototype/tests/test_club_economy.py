@@ -78,6 +78,18 @@ class ClubEconomyTests(unittest.TestCase):
         self.assertEqual(self.state["money"], 700)
         self.assertEqual(capacity(self.state), 3)
 
+    def test_unity_upgrade_catalog_uses_currency_costs_and_true_max_levels(self):
+        self.state["upgrades"]["new_booths"] = 3
+        self.assertEqual(next_upgrade_cost(self.state, "new_booths"), {
+            "money": 10000, "influence": 10, "connections": 10})
+        self.state["upgrades"]["condom_dispenser"] = 4
+        self.assertEqual(next_upgrade_cost(self.state, "condom_dispenser"), {
+            "money": 15000, "influence": 5, "connections": 10})
+        self.assertEqual(next_upgrade_cost(self.state, "broker"), {
+            "money": 0, "influence": 0, "connections": 3})
+        self.assertEqual(next_upgrade_cost(self.state, "personal_study"), {
+            "money": 5000, "influence": 0, "connections": 0})
+
     def test_level_up_upgrade_matches_unity_costs_and_club_level_effect(self):
         self.assertEqual(next_upgrade_cost(self.state, "level_up"), {
             "money": 0, "influence": 0, "connections": 0})
